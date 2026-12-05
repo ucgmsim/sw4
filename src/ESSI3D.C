@@ -70,6 +70,8 @@ ESSI3D::ESSI3D(EW* a_ew, const std::string& filePrefix, int dumpInterval,
       m_hdf5helper(NULL),
       m_allGrids(false),
       m_magnitude(false),
+      m_bufferDefaulted(false),
+      m_bufferBytes(0),
       m_grid(-1),
       m_group(""),
       m_parent(NULL) {
@@ -166,6 +168,7 @@ void ESSI3D::setup() {
                   ((mWindow[3] - mWindow[2]) + 1) *
                   ((mWindow[5] - mWindow[4]) + 1);
     npts *= m_bufferInterval;
+    m_bufferBytes = npts * ncomp() * m_precision;
 
     if (m_precision == 4) {
       m_floatField = new float*[3];
@@ -197,6 +200,27 @@ void ESSI3D::setup() {
       c->setup();
       m_children.push_back(c);
     }
+  }
+
+  // One line per ssioutput: effective bufferInterval and buffer memory
+  if (m_parent == NULL) {
+    double mine = (double)m_bufferBytes, maxb, sumb;
+    for (size_t c = 0; c < m_children.size(); c++)
+      mine += (double)m_children[c]->m_bufferBytes;
+    MPI_Allreduce(&mine, &maxb, 1, MPI_DOUBLE, MPI_MAX,
+                  mEW->m_cartesian_communicator);
+    MPI_Allreduce(&mine, &sumb, 1, MPI_DOUBLE, MPI_SUM,
+                  mEW->m_cartesian_communicator);
+    if (m_rank == 0)
+      printf(
+          "ssioutput file=%s.ssi: grids=%s (%d written), mode=%s, "
+          "bufferInterval=%d%s, buffer memory max %.1f MB per rank, %.1f MB "
+          "total\n",
+          mFilePrefix.c_str(), m_allGrids ? "all" : "top",
+          (int)m_children.size() + 1, m_magnitude ? "mag" : "vel",
+          m_bufferInterval,
+          m_bufferDefaulted ? " (set from 1 because compression is on)" : "",
+          maxb / 1048576.0, sumb / 1048576.0);
   }
   return;
 }

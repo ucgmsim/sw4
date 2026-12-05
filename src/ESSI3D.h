@@ -85,6 +85,8 @@ class ESSI3D {
   void set_all_grids(bool a_allGrids) { m_allGrids = a_allGrids; }
   // mode=mag: write sqrt(u0^2+u1^2+u2^2) as one dataset "mag ijk layout"
   void set_magnitude(bool a_mag) { m_magnitude = a_mag; }
+  // bufferInterval was raised from 1 to 100 because compression is on
+  void set_buffer_defaulted(bool a_def) { m_bufferDefaulted = a_def; }
 
  protected:
   void compute_image(Sarray& a_U, int a_comp, int cycle);
@@ -141,6 +143,8 @@ class ESSI3D {
   // "grid<g>/" of the same file, sharing the parent's HDF5 file handle.
   bool m_allGrids;
   bool m_magnitude;
+  bool m_bufferDefaulted;
+  size_t m_bufferBytes;  // this rank's buffer memory, this grid only
   int m_grid;              // SW4 grid index written by this object
   std::string m_group;     // "" for the top grid, "grid<g>/" for children
   ESSI3D* m_parent;        // NULL for the object created by the parser

@@ -365,7 +365,9 @@ void ESSI3DHDF5::init_write_vel(bool isRestart, int ntimestep,
       if (my_chunk[i] > 4) my_chunk[i] = ((hsize_t)(my_chunk[i] / 4)) * 4;
     }
 
+    // A chunk may not be longer than the (fixed) time dimension
     my_chunk[0] = bufferInterval;
+    if (my_chunk[0] > m_cycle_dims[0]) my_chunk[0] = m_cycle_dims[0];
 
     char* env_char = NULL;
     env_char = getenv("SSI_CHUNK_X");
