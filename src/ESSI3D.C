@@ -67,7 +67,11 @@ ESSI3D::ESSI3D(EW* a_ew, const std::string& filePrefix, int dumpInterval,
       m_precision(precision),
       m_compressionMode(compressionMode),
       m_compressionPar(compressionPar),
-      m_hdf5helper(NULL) {
+      m_hdf5helper(NULL),
+      m_allGrids(false),
+      m_grid(-1),
+      m_group(""),
+      m_parent(NULL) {
   // volimage subdomain x,y corner coordinates
   for (int d = 0; d < 2 * 2; d++) mCoordBox[d] = coordBox[d];
 
@@ -90,17 +94,35 @@ ESSI3D::~ESSI3D() {
   }
 
   if (m_hdf5helper != NULL) delete m_hdf5helper;
+  for (size_t c = 0; c < m_children.size(); c++) delete m_children[c];
+}
+
+//-----------------------------------------------------------------------
+ESSI3D* ESSI3D::make_child(int g) {
+  ESSI3D* c = new ESSI3D(mEW, mFilePrefix, m_dumpInterval, m_bufferInterval,
+                         mCoordBox, mDepth, m_precision, m_compressionMode,
+                         m_compressionPar);
+  c->m_grid = g;
+  c->m_parent = this;
+  std::stringstream grp;
+  grp << "grid" << g << "/";
+  c->m_group = grp.str();
+  return c;
 }
 
 //-----------------------------------------------------------------------
 void ESSI3D::set_ntimestep(int ntimestep) {
   m_ntimestep = ntimestep;
+  for (size_t c = 0; c < m_children.size(); c++)
+    m_children[c]->set_ntimestep(ntimestep);
   return;
 }
 
 //-----------------------------------------------------------------------
 void ESSI3D::set_restart(bool is_restart) {
   m_isRestart = is_restart;
+  for (size_t c = 0; c < m_children.size(); c++)
+    m_children[c]->set_restart(is_restart);
   return;
 }
 
@@ -121,42 +143,8 @@ void ESSI3D::setup() {
   bool debug = false;
   /* debug = true; */
 
-  int g = mEW->mNumberOfGrids - 1;   // top curvilinear grid only
-  m_ihavearray = true;               // gets negated if we don't, below
-  for (int dim = 0; dim < 2; dim++)  // i,j dims only
-  {
-    int boxStart = (int)floor(mCoordBox[2 * dim] / mEW->mGridSize[g]) + 1;
-    int boxEnd = (int)ceil(mCoordBox[2 * dim + 1] / mEW->mGridSize[g]) + 1;
-    // Bound it into valid indices
-    int indexMax = (dim == 0) ? mEW->m_global_nx[g] : mEW->m_global_ny[g];
-    mGlobalDims[2 * dim] = max(1, min(boxStart, indexMax));
-    mGlobalDims[2 * dim + 1] = max(1, min(boxEnd, indexMax));
-    // cout << "ESSI3D index ranges: x[" << dim << "] = ("
-    //   << boxStart << " , " << boxEnd << ")" << endl;
-    int ixStart = (dim == 0) ? mEW->m_iStartInt[g] : mEW->m_jStartInt[g];
-    int ixEnd = (dim == 0) ? mEW->m_iEndInt[g] : mEW->m_jEndInt[g];
-    // Check if the output box indices intersect with this proc's
-    if (m_ihavearray && (boxStart <= ixEnd) && (boxEnd >= ixStart)) {
-      mWindow[2 * dim] = max(ixStart, min(boxStart, ixEnd));
-      mWindow[2 * dim + 1] = max(ixStart, min(boxEnd, ixEnd));
-    } else {
-      m_ihavearray = false;
-    }
-  }
-
-  // In k direction, guestimate the index for the requested depth
-  int kmax = (int)ceil(mDepth / mEW->mGridSize[g]) + 1;
-  mGlobalDims[4] = mEW->m_kStartInt[g];
-  mGlobalDims[5] = min(kmax, mEW->m_kEndInt[g]);
-  if (m_ihavearray) {
-    mWindow[4] = mGlobalDims[4];
-    mWindow[5] = mGlobalDims[5];
-  } else {
-    for (int dim = 0; dim < 3; dim++) {
-      mWindow[2 * dim] = 0;
-      mWindow[2 * dim + 1] = -1;
-    }
-  }
+  if (m_grid < 0) m_grid = mEW->mNumberOfGrids - 1;  // top grid
+  compute_window();
 
   if (debug && (m_rank == 0)) {
     cout << "Global index range:"
@@ -194,7 +182,71 @@ void ESSI3D::setup() {
     }
   }
   m_memallocated = true;
+
+  // grids=all: one child per grid below the top grid that has at least one
+  // layer within the requested depth. Grids are nested, deepest has index 0.
+  if (m_allGrids && m_parent == NULL) {
+    for (int g = m_grid - 1; g >= 0; g--) {
+      ESSI3D* c = make_child(g);
+      if (!c->compute_window()) {
+        delete c;
+        continue;
+      }
+      c->setup();
+      m_children.push_back(c);
+    }
+  }
   return;
+}
+
+//-----------------------------------------------------------------------
+// Map the lateral box and depth onto the index space of grid m_grid.
+// Returns false if no layer of the grid lies above the requested depth
+// (never for the top grid, which keeps the legacy behaviour).
+bool ESSI3D::compute_window() {
+  int g = m_grid;
+  m_ihavearray = true;               // gets negated if we don't, below
+  for (int dim = 0; dim < 2; dim++)  // i,j dims only
+  {
+    int boxStart = (int)floor(mCoordBox[2 * dim] / mEW->mGridSize[g]) + 1;
+    int boxEnd = (int)ceil(mCoordBox[2 * dim + 1] / mEW->mGridSize[g]) + 1;
+    // Bound it into valid indices
+    int indexMax = (dim == 0) ? mEW->m_global_nx[g] : mEW->m_global_ny[g];
+    mGlobalDims[2 * dim] = max(1, min(boxStart, indexMax));
+    mGlobalDims[2 * dim + 1] = max(1, min(boxEnd, indexMax));
+    // cout << "ESSI3D index ranges: x[" << dim << "] = ("
+    //   << boxStart << " , " << boxEnd << ")" << endl;
+    int ixStart = (dim == 0) ? mEW->m_iStartInt[g] : mEW->m_jStartInt[g];
+    int ixEnd = (dim == 0) ? mEW->m_iEndInt[g] : mEW->m_jEndInt[g];
+    // Check if the output box indices intersect with this proc's
+    if (m_ihavearray && (boxStart <= ixEnd) && (boxEnd >= ixStart)) {
+      mWindow[2 * dim] = max(ixStart, min(boxStart, ixEnd));
+      mWindow[2 * dim + 1] = max(ixStart, min(boxEnd, ixEnd));
+    } else {
+      m_ihavearray = false;
+    }
+  }
+
+  // In k direction, guestimate the index for the requested depth
+  int kmax = (int)ceil(mDepth / mEW->mGridSize[g]) + 1;
+  if (g != mEW->mNumberOfGrids - 1) {
+    // Lower grids: k=1 is at the grid's top, z = m_zmin[g] (nominal for a
+    // curvilinear grid). Skip grids that start at or below the depth.
+    if (mDepth <= mEW->m_zmin[g]) return false;
+    kmax = (int)ceil((mDepth - mEW->m_zmin[g]) / mEW->mGridSize[g]) + 1;
+  }
+  mGlobalDims[4] = mEW->m_kStartInt[g];
+  mGlobalDims[5] = min(kmax, mEW->m_kEndInt[g]);
+  if (m_ihavearray) {
+    mWindow[4] = mGlobalDims[4];
+    mWindow[5] = mGlobalDims[5];
+  } else {
+    for (int dim = 0; dim < 3; dim++) {
+      mWindow[2 * dim] = 0;
+      mWindow[2 * dim + 1] = -1;
+    }
+  }
+  return true;
 }
 
 //-----------------------------------------------------------------------
@@ -262,7 +314,7 @@ void ESSI3D::force_write_image(float_sw4 a_time, int a_cycle,
 
 //-----------------------------------------------------------------------
 void ESSI3D::compute_image(Sarray& a_A, int a_comp, int cycle) {
-  int g = mEW->mNumberOfGrids - 1;
+  int g = m_grid;
 
   int il = mEW->m_iStart[g];
   int iu = mEW->m_iEnd[g];
@@ -309,6 +361,59 @@ void ESSI3D::write_image(int cycle, std::string& path, float_sw4 t,
 }
 
 #ifdef USE_HDF5
+void ESSI3D::new_helper(const std::string& fname) {
+  int window[6], global[3];
+  for (int d = 0; d < 3; d++) {
+    window[2 * d] = (m_ihavearray) ? (mWindow[2 * d] - mGlobalDims[2 * d]) : 0;
+    window[2 * d + 1] =
+        (m_ihavearray) ? (mWindow[2 * d + 1] - mGlobalDims[2 * d]) : -1;
+    global[d] = mGlobalDims[2 * d + 1] - mGlobalDims[2 * d] + 1;
+  }
+  if (m_hdf5helper != NULL) delete m_hdf5helper;
+  m_hdf5helper = new ESSI3DHDF5(fname, global, window, m_ihavearray,
+                                m_precision, m_group);
+  m_hdf5helper->set_ihavearray(m_ihavearray);
+}
+
+void ESSI3D::init_vel(bool closeFile) {
+  int nstep = m_ntimestep;
+  if (m_dumpInterval > 0) nstep = (int)ceil(m_ntimestep / m_dumpInterval);
+  if (m_compressionMode > 0)
+    m_hdf5helper->init_write_vel(m_isRestart, nstep, m_compressionMode,
+                                 m_compressionPar, m_bufferInterval, closeFile);
+  else
+    m_hdf5helper->init_write_vel(m_isRestart, nstep, 0, 0.0, m_bufferInterval,
+                                 closeFile);
+}
+
+void ESSI3D::write_grid_attributes() {
+  int g = m_grid;
+  double h = mEW->mGridSize[g];
+  bool curvi = mEW->topographyExists() && g >= mEW->mNumberOfCartesianGrids;
+  int istart[3], icount[3];
+  double origin[3];
+  // Nominal z of k=1: 0 for the top grid (legacy "ESSI xyz origin"),
+  // m_zmin[g] for the grids below it.
+  double z0 = (g == mEW->mNumberOfGrids - 1) ? 0.0 : mEW->m_zmin[g];
+  for (int d = 0; d < 3; d++) {
+    istart[d] = mGlobalDims[2 * d];
+    icount[d] = mGlobalDims[2 * d + 1] - mGlobalDims[2 * d] + 1;
+    origin[d] = (mGlobalDims[2 * d] - 1) * h;
+  }
+  origin[2] += z0;
+  double zfirst = origin[2];
+  double zlast = origin[2] + (icount[2] - 1) * h;
+  if (m_parent == NULL) {
+    std::vector<int> grids;
+    for (int c = (int)m_children.size() - 1; c >= 0; c--)
+      grids.push_back(m_children[c]->m_grid);
+    grids.push_back(g);
+    m_hdf5helper->write_root_attributes((int)grids.size(), grids, g);
+  }
+  m_hdf5helper->write_grid_attributes(g, h, istart, icount, origin, curvi,
+                                      zfirst, zlast);
+}
+
 void ESSI3D::open_vel_file(int a_cycle, std::string& a_path, float_sw4 a_time,
                            Sarray& a_Z) {
   bool debug = false;
@@ -317,21 +422,14 @@ void ESSI3D::open_vel_file(int a_cycle, std::string& a_path, float_sw4 a_time,
 
   bool is_root = true;
   int g = mEW->mNumberOfGrids - 1;
-  int window[6], global[3];
-  for (int d = 0; d < 3; d++) {
-    window[2 * d] = (m_ihavearray) ? (mWindow[2 * d] - mGlobalDims[2 * d]) : 0;
-    window[2 * d + 1] =
-        (m_ihavearray) ? (mWindow[2 * d + 1] - mGlobalDims[2 * d]) : -1;
-    global[d] = mGlobalDims[2 * d + 1] - mGlobalDims[2 * d] + 1;
-  }
 
   std::stringstream s, fileSuffix;
   compute_file_suffix(a_cycle, fileSuffix);
   if (a_path != ".") s << a_path;
   s << fileSuffix.str();  // string 's' is the file name including path
-  m_hdf5helper =
-      new ESSI3DHDF5(s.str(), global, window, m_ihavearray, m_precision);
-  m_hdf5helper->set_ihavearray(m_ihavearray);
+  new_helper(s.str());
+  for (size_t c = 0; c < m_children.size(); c++)
+    m_children[c]->new_helper(s.str());
 
   if (debug && (m_rank == 0))
     cout << "Create/open hdf5 file: " << m_hdf5helper->filename() << endl;
@@ -353,6 +451,11 @@ void ESSI3D::open_vel_file(int a_cycle, std::string& a_path, float_sw4 a_time,
     if (!m_isRestart) {
       m_hdf5helper->write_header(h, lonlat_origin, az, origin, a_cycle, a_time,
                                  dt);
+      if (m_allGrids) write_grid_attributes();
+    }
+    for (size_t c = 0; c < m_children.size(); c++) {
+      m_children[c]->m_hdf5helper->set_file_id(m_hdf5helper->file_id());
+      if (!m_isRestart) m_children[c]->write_grid_attributes();
     }
     if (debug)
       cout << "Creating hdf5 velocity fields..." << endl;
@@ -360,22 +463,11 @@ void ESSI3D::open_vel_file(int a_cycle, std::string& a_path, float_sw4 a_time,
 
   MPI_Barrier(comm);
 
-  if (m_dumpInterval > 0) {
-    int nstep = (int)ceil(m_ntimestep / m_dumpInterval);
-    if (m_compressionMode > 0)
-      m_hdf5helper->init_write_vel(m_isRestart, nstep, m_compressionMode,
-                                   m_compressionPar, m_bufferInterval);
-    else
-      m_hdf5helper->init_write_vel(m_isRestart, nstep, 0, 0.0,
-                                   m_bufferInterval);
-  } else {
-    if (m_compressionMode > 0)
-      m_hdf5helper->init_write_vel(m_isRestart, m_ntimestep, m_compressionMode,
-                                   m_compressionPar, m_bufferInterval);
-    else
-      m_hdf5helper->init_write_vel(m_isRestart, m_ntimestep, 0, 0.0,
-                                   m_bufferInterval);
-  }
+  // Rank 0 creates the datasets with the file open serially; the last
+  // helper closes it.
+  init_vel(m_children.empty());
+  for (size_t c = 0; c < m_children.size(); c++)
+    m_children[c]->init_vel(c + 1 == m_children.size());
 
   MPI_Barrier(comm);
 
@@ -384,6 +476,10 @@ void ESSI3D::open_vel_file(int a_cycle, std::string& a_path, float_sw4 a_time,
 
   m_nbufstep = 0;
   m_fileOpen = true;
+  for (size_t c = 0; c < m_children.size(); c++) {
+    m_children[c]->m_hdf5helper->set_file_id(m_hdf5helper->file_id());
+    m_children[c]->m_nbufstep = 0;
+  }
 
   if (!m_isRestart) {
     // Write z coodinates if has topo
@@ -393,6 +489,17 @@ void ESSI3D::open_vel_file(int a_cycle, std::string& a_path, float_sw4 a_time,
         m_hdf5helper->write_topo(m_floatField[0]);
       else if (m_precision == 8)
         m_hdf5helper->write_topo(m_doubleField[0]);
+    }
+    // ... and for the curvilinear grids below the top one
+    for (size_t i = 0; i < m_children.size(); i++) {
+      ESSI3D* c = m_children[i];
+      if (!mEW->topographyExists() || c->m_grid < mEW->mNumberOfCartesianGrids)
+        continue;
+      c->compute_image(mEW->mZ[c->m_grid], 0, 0);
+      if (m_precision == 4)
+        c->m_hdf5helper->write_topo(c->m_floatField[0]);
+      else if (m_precision == 8)
+        c->m_hdf5helper->write_topo(c->m_doubleField[0]);
     }
   }
 
@@ -410,14 +517,15 @@ void ESSI3D::close_vel_file() {
   if (m_fileOpen) {
     m_hdf5helper->close_file();
     m_fileOpen = false;
+    for (size_t c = 0; c < m_children.size(); c++)
+      m_children[c]->m_hdf5helper->set_file_id(0);
   }
   return;
 }
 
 void ESSI3D::write_image_hdf5(int cycle, std::string& path, float_sw4 t,
                               vector<Sarray>& a_U) {
-  // Top grid only
-  int g = mEW->mNumberOfGrids - 1;
+  int g = m_grid;
   int doWrite = 0;
   bool debug = false;
   /* debug = true; */
@@ -452,6 +560,9 @@ void ESSI3D::write_image_hdf5(int cycle, std::string& path, float_sw4 t,
               m_rank, cycle, m_ntimestep, m_nbufstep);
     m_nbufstep = 0;
   }
+
+  for (size_t c = 0; c < m_children.size(); c++)
+    m_children[c]->write_image_hdf5(cycle, path, t, a_U);
   return;
 }
 #endif  // ifdef USE_HDF5

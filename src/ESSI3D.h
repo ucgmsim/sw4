@@ -81,6 +81,9 @@ class ESSI3D {
 
   void finalize_hdf5();
 
+  // grids=all: also write every grid below the top one, one HDF5 group each
+  void set_all_grids(bool a_allGrids) { m_allGrids = a_allGrids; }
+
  protected:
   void compute_image(Sarray& a_U, int a_comp, int cycle);
 
@@ -128,15 +131,30 @@ class ESSI3D {
 
   ESSI3DHDF5* m_hdf5helper;
 
+  // grids=all support. The object created by the parser writes the top grid
+  // into the root of the file (legacy layout). In grids=all mode it owns one
+  // child ESSI3D per additional grid; each child writes into group
+  // "grid<g>/" of the same file, sharing the parent's HDF5 file handle.
+  bool m_allGrids;
+  int m_grid;              // SW4 grid index written by this object
+  std::string m_group;     // "" for the top grid, "grid<g>/" for children
+  ESSI3D* m_parent;        // NULL for the object created by the parser
+  std::vector<ESSI3D*> m_children;
+  ESSI3D* make_child(int g);
+  bool compute_window();   // returns false if grid has no layer within depth
+  void write_grid_attributes();  // rank 0, file open serially
+  void new_helper(const std::string& fname);
+  void init_vel(bool closeFile);
+
   int m_cycle;
   int m_dumpInterval;    // Note: this cycle interval to start a new file
   int m_bufferInterval;  // Note: number of steps to buffer data before writting
                          // out
   int m_nbufstep;
-  int mWindow[6];      // Local in processor start + end indices for (i,j,k) for
-                       // last curvilinear grid
-  int mGlobalDims[6];  // Global start + end indices for (i,j,k) for last
-                       // curvilinear grid
+  int mWindow[6];      // Local in processor start + end indices for (i,j,k)
+                       // of grid m_grid
+  int mGlobalDims[6];  // Global start + end indices for (i,j,k) of grid
+                       // m_grid
   double** m_doubleField;
   float** m_floatField;
   bool m_ihavearray;

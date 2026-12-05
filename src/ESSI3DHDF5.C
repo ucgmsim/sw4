@@ -30,6 +30,8 @@
 // # You should have received a copy of the GNU General Public License
 // # along with this program; if not, write to the Free Software
 // # Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307, USA
+#include <cstring>
+
 #include "ESSI3DHDF5.h"
 #include "EW.h"
 #include "mpi.h"
@@ -50,11 +52,13 @@ ESSI3DHDF5* ESSI3DHDF5::nil = static_cast<ESSI3DHDF5*>(0);
 
 //-----------------------------------------------------------------------
 ESSI3DHDF5::ESSI3DHDF5(const std::string& filename, int (&global)[3],
-                       int (&window)[6], bool ihavearray, int precision)
+                       int (&window)[6], bool ihavearray, int precision,
+                       const std::string& group)
     : m_end_cycle(-1),
       m_filename(filename),
       m_ihavearray(ihavearray),
-      m_precision(precision) {
+      m_precision(precision),
+      m_group(group) {
 #ifdef USE_HDF5
   bool debug = false;
   /* debug = true; */
@@ -261,7 +265,8 @@ void ESSI3DHDF5::write_topo(void* window_array) {
 
   // Create dataset for z field
   hid_t dataspace_id = H5Screate_simple(z_dims, &m_global_dims[1], NULL);
-  hid_t dataset_id = H5Dcreate2(m_file_id, "z coordinates", dtype, dataspace_id,
+  std::string zname = m_group + "z coordinates";
+  hid_t dataset_id = H5Dcreate2(m_file_id, zname.c_str(), dtype, dataspace_id,
                                 H5P_DEFAULT, prop_id, H5P_DEFAULT);
   ierr = H5Pclose(prop_id);
 
@@ -323,7 +328,7 @@ void ESSI3DHDF5::write_topo(void* window_array) {
 }
 void ESSI3DHDF5::init_write_vel(bool isRestart, int ntimestep,
                                 int compressionMode, double compressionPar,
-                                int bufferInterval) {
+                                int bufferInterval, bool closeFile) {
   bool debug = false;
   /* debug=true; */
 
@@ -437,7 +442,7 @@ void ESSI3DHDF5::init_write_vel(bool isRestart, int ntimestep,
     for (int c = 0; c < 3; c++) {
       dspace = H5Screate_simple(num_dims, m_cycle_dims, m_cycle_dims);
       char var[100];
-      sprintf(var, "vel_%d ijk layout", c);
+      sprintf(var, "%svel_%d ijk layout", m_group.c_str(), c);
 
       if (isRestart) {
           dset = H5Dopen(m_file_id, var, H5P_DEFAULT);
@@ -452,8 +457,10 @@ void ESSI3DHDF5::init_write_vel(bool isRestart, int ntimestep,
       }
       H5Dclose(dset);
     }
-    H5Fclose(m_file_id);
-    m_file_id = 0;
+    if (closeFile) {
+      H5Fclose(m_file_id);
+      m_file_id = 0;
+    }
   }
   H5Pclose(prop_id);
 #endif
@@ -532,7 +539,7 @@ void ESSI3DHDF5::write_vel(void* window_array, int comp, int cycle, int nstep) {
   }
 
   char var[100];
-  sprintf(var, "vel_%d ijk layout", comp);
+  sprintf(var, "%svel_%d ijk layout", m_group.c_str(), comp);
 #ifdef USE_HDF5_ASYNC
   dset = H5Dopen_async(m_file_id, var, H5P_DEFAULT, m_es_id);
 #else
@@ -578,6 +585,76 @@ void ESSI3DHDF5::write_vel(void* window_array, int comp, int cycle, int nstep) {
 
 #endif
   return;
+}
+
+#ifdef USE_HDF5
+static void essi_write_attr(hid_t loc, const char* name, hid_t type, int n,
+                            const void* data) {
+  hsize_t dim = n;
+  hid_t space = H5Screate_simple(1, &dim, NULL);
+  hid_t attr = H5Acreate2(loc, name, type, space, H5P_DEFAULT, H5P_DEFAULT);
+  H5Awrite(attr, type, data);
+  H5Aclose(attr);
+  H5Sclose(space);
+}
+#endif
+
+void ESSI3DHDF5::write_grid_attributes(int grid, double h,
+                                       const int (&istart)[3],
+                                       const int (&icount)[3],
+                                       const double (&origin)[3],
+                                       bool curvilinear, double zfirst,
+                                       double zlast) {
+#ifdef USE_HDF5
+  hid_t loc;
+  if (m_group.empty())
+    loc = H5Gopen2(m_file_id, "/", H5P_DEFAULT);
+  else
+    loc = H5Gcreate2(m_file_id, m_group.substr(0, m_group.size() - 1).c_str(),
+                     H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  if (loc < 0) {
+    cerr << "ssioutput: could not create group " << m_group << endl;
+    MPI_Abort(MPI_COMM_WORLD, -1);
+  }
+  int curvi = curvilinear ? 1 : 0;
+  essi_write_attr(loc, "grid index", H5T_NATIVE_INT, 1, &grid);
+  essi_write_attr(loc, "grid spacing", H5T_NATIVE_DOUBLE, 1, &h);
+  essi_write_attr(loc, "index start", H5T_NATIVE_INT, 3, istart);
+  essi_write_attr(loc, "index count", H5T_NATIVE_INT, 3, icount);
+  essi_write_attr(loc, "origin", H5T_NATIVE_DOUBLE, 3, origin);
+  essi_write_attr(loc, "curvilinear", H5T_NATIVE_INT, 1, &curvi);
+  if (!curvilinear) {
+    essi_write_attr(loc, "z first", H5T_NATIVE_DOUBLE, 1, &zfirst);
+    essi_write_attr(loc, "z last", H5T_NATIVE_DOUBLE, 1, &zlast);
+  }
+  H5Gclose(loc);
+#endif
+}
+
+void ESSI3DHDF5::write_root_attributes(int ngrids, const std::vector<int>& grids,
+                                       int topGrid) {
+#ifdef USE_HDF5
+  hid_t loc = H5Gopen2(m_file_id, "/", H5P_DEFAULT);
+  essi_write_attr(loc, "number of grids", H5T_NATIVE_INT, 1, &ngrids);
+  essi_write_attr(loc, "grids", H5T_NATIVE_INT, (int)grids.size(),
+                  grids.data());
+  essi_write_attr(loc, "top grid", H5T_NATIVE_INT, 1, &topGrid);
+  const char* layout =
+      "SW4 grid g=0 is the coarsest/deepest, the top grid is the "
+      "finest/shallowest. Root datasets hold the top grid; group grid<g> holds "
+      "grid g for every other value listed in 'grids'. Interface layers shared "
+      "by two grids are written in both.";
+  hid_t stype = H5Tcopy(H5T_C_S1);
+  H5Tset_size(stype, strlen(layout) + 1);
+  hid_t space = H5Screate(H5S_SCALAR);
+  hid_t attr =
+      H5Acreate2(loc, "grid layout", stype, space, H5P_DEFAULT, H5P_DEFAULT);
+  H5Awrite(attr, stype, layout);
+  H5Aclose(attr);
+  H5Sclose(space);
+  H5Tclose(stype);
+  H5Gclose(loc);
+#endif
 }
 
 void ESSI3DHDF5::close_file() {

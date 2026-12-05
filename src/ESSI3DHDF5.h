@@ -46,7 +46,7 @@ class ESSI3DHDF5 {
   static ESSI3DHDF5* nil;
 
   ESSI3DHDF5(const std::string& filename, int (&global)[3], int (&window)[6],
-             bool ihavearray, int precision);
+             bool ihavearray, int precision, const std::string& group = "");
   ~ESSI3DHDF5();
 
   void create_file(bool is_restart, bool is_root);
@@ -58,7 +58,20 @@ class ESSI3DHDF5 {
   void write_vel(void* window_array, int comp, int cycle, int nstep);
 
   void init_write_vel(bool m_isRestart, int ntimestep, int ZFPmode,
-                      double ZFPpar, int dumpInterval);
+                      double ZFPpar, int dumpInterval, bool closeFile = true);
+
+  // grids=all support: create this helper's group (if any) and write
+  // descriptive attributes on it (root group when group is ""). Rank 0 only,
+  // while the file is open serially.
+  void write_grid_attributes(int grid, double h, const int (&istart)[3],
+                             const int (&icount)[3], const double (&origin)[3],
+                             bool curvilinear, double zfirst, double zlast);
+  void write_root_attributes(int ngrids, const std::vector<int>& grids,
+                             int topGrid);
+#ifdef USE_HDF5
+  hid_t file_id() { return m_file_id; }
+  void set_file_id(hid_t id) { m_file_id = id; }
+#endif
 
   const std::string& filename() { return m_filename; };
   void set_ihavearray(bool ihavearray) { m_ihavearray = ihavearray; };
@@ -75,6 +88,7 @@ class ESSI3DHDF5 {
   int m_window[6];
   int m_global[3];
   int m_precision;
+  std::string m_group;  // "" (root) or "grid<g>/"
 
 #ifdef USE_HDF5
   hsize_t m_window_dims[4];  // for just this proc, this cycle

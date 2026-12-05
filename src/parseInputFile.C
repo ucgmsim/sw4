@@ -3997,6 +3997,7 @@ void EW::processESSI3D( char* buffer )
    int precision = 8;
    int compressionMode = 0;
    double compressionPar;
+   bool allGrids = false;
    
    // Default is whole domain
    coordBox[0] = zero;
@@ -4066,6 +4067,16 @@ void EW::processESSI3D( char* buffer )
           coordValue = atof(token);
           depth = min(m_global_zmax, coordValue);
           depth = max(zero, depth);
+      }
+      else if (startswith("grids=", token))
+      {
+          token += 6; // skip grids=
+          if (strcmp(token, "all") == 0)
+             allGrids = true;
+          else if (strcmp(token, "top") == 0)
+             allGrids = false;
+          else
+             badOption("ssioutput grids (expected all or top)", token);
       }
       else if (startswith("precision=", token))
       {
@@ -4171,6 +4182,7 @@ void EW::processESSI3D( char* buffer )
    }
 
    ESSI3D* essi3d = new ESSI3D( this, filePrefix, dumpInterval, bufferInterval, coordBox, depth, precision, compressionMode, compressionPar);
+   essi3d->set_all_grids(allGrids);
    addESSI3D( essi3d );
 }
 
