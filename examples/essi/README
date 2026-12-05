@@ -42,3 +42,8 @@ The tests can be run on a few processors by:
   --> berkeley-att-h100 spot check of 3DIMG and ESSI velocities passes.
   --> berkeley-att-h100 spot check of SAC and ESSI passes.
 
+
+- allgrids-mag.in shows ssioutput grids=all mode=mag on a model with two
+  mesh refinement levels: every grid is written (top grid in the root
+  datasets, the others in groups /grid<g>), as the magnitude of u only.
+  Tests for these options are in pytest/ssioutput.
