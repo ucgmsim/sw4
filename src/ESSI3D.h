@@ -83,9 +83,13 @@ class ESSI3D {
 
   // grids=all: also write every grid below the top one, one HDF5 group each
   void set_all_grids(bool a_allGrids) { m_allGrids = a_allGrids; }
+  // mode=mag: write sqrt(u0^2+u1^2+u2^2) as one dataset "mag ijk layout"
+  void set_magnitude(bool a_mag) { m_magnitude = a_mag; }
 
  protected:
   void compute_image(Sarray& a_U, int a_comp, int cycle);
+  void compute_magnitude(Sarray& a_U);
+  int ncomp() const { return m_magnitude ? 1 : 3; }
 
   void write_image(int cycle, std::string& path, float_sw4 t, Sarray& a_Z);
 
@@ -136,6 +140,7 @@ class ESSI3D {
   // child ESSI3D per additional grid; each child writes into group
   // "grid<g>/" of the same file, sharing the parent's HDF5 file handle.
   bool m_allGrids;
+  bool m_magnitude;
   int m_grid;              // SW4 grid index written by this object
   std::string m_group;     // "" for the top grid, "grid<g>/" for children
   ESSI3D* m_parent;        // NULL for the object created by the parser

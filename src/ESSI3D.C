@@ -69,6 +69,7 @@ ESSI3D::ESSI3D(EW* a_ew, const std::string& filePrefix, int dumpInterval,
       m_compressionPar(compressionPar),
       m_hdf5helper(NULL),
       m_allGrids(false),
+      m_magnitude(false),
       m_grid(-1),
       m_group(""),
       m_parent(NULL) {
@@ -85,10 +86,10 @@ ESSI3D::ESSI3D(EW* a_ew, const std::string& filePrefix, int dumpInterval,
 ESSI3D::~ESSI3D() {
   if (m_memallocated) {
     if (m_precision == 4) {
-      for (int i = 0; i < 3; i++) delete[] m_floatField[i];
+      for (int i = 0; i < ncomp(); i++) delete[] m_floatField[i];
       delete[] m_floatField;
     } else if (m_precision == 8) {
-      for (int i = 0; i < 3; i++) delete[] m_doubleField[i];
+      for (int i = 0; i < ncomp(); i++) delete[] m_doubleField[i];
       delete[] m_doubleField;
     }
   }
@@ -103,6 +104,7 @@ ESSI3D* ESSI3D::make_child(int g) {
                          mCoordBox, mDepth, m_precision, m_compressionMode,
                          m_compressionPar);
   c->m_grid = g;
+  c->m_magnitude = m_magnitude;
   c->m_parent = this;
   std::stringstream grp;
   grp << "grid" << g << "/";
@@ -167,18 +169,18 @@ void ESSI3D::setup() {
 
     if (m_precision == 4) {
       m_floatField = new float*[3];
-      for (int i = 0; i < 3; i++) m_floatField[i] = new float[npts];
+      for (int i = 0; i < ncomp(); i++) m_floatField[i] = new float[npts];
     } else if (m_precision == 8) {
       m_doubleField = new double*[3];
-      for (int i = 0; i < 3; i++) m_doubleField[i] = new double[npts];
+      for (int i = 0; i < ncomp(); i++) m_doubleField[i] = new double[npts];
     }
   } else {
     if (m_precision == 4) {
       m_floatField = new float*[3];
-      for (int i = 0; i < 3; i++) m_floatField[i] = new float[1];
+      for (int i = 0; i < ncomp(); i++) m_floatField[i] = new float[1];
     } else if (m_precision == 8) {
       m_doubleField = new double*[3];
-      for (int i = 0; i < 3; i++) m_doubleField[i] = new double[1];
+      for (int i = 0; i < ncomp(); i++) m_doubleField[i] = new double[1];
     }
   }
   m_memallocated = true;
@@ -348,6 +350,28 @@ void ESSI3D::compute_image(Sarray& a_A, int a_comp, int cycle) {
 }
 
 //-----------------------------------------------------------------------
+// mode=mag: |u| at every node of the window, into buffer 0
+void ESSI3D::compute_magnitude(Sarray& a_A) {
+  size_t nkw = (mWindow[5] - mWindow[4]) + 1;
+  size_t njkw = nkw * ((mWindow[3] - mWindow[2]) + 1);
+  size_t nijkw = njkw * ((mWindow[1] - mWindow[0]) + 1);
+#pragma omp parallel for
+  for (int k = mWindow[4]; k <= mWindow[5]; k++)
+    for (int j = mWindow[2]; j <= mWindow[3]; j++)
+      for (int i = mWindow[0]; i <= mWindow[1]; i++) {
+        size_t ind = njkw * (i - mWindow[0]) + nkw * (j - mWindow[2]) +
+                     (k - mWindow[4]) + m_nbufstep * nijkw;
+        float_sw4 u0 = a_A(1, i, j, k), u1 = a_A(2, i, j, k),
+                  u2 = a_A(3, i, j, k);
+        float_sw4 mag = sqrt(u0 * u0 + u1 * u1 + u2 * u2);
+        if (m_precision == 4)
+          m_floatField[0][ind] = (float)mag;
+        else if (m_precision == 8)
+          m_doubleField[0][ind] = (double)mag;
+      }
+}
+
+//-----------------------------------------------------------------------
 void ESSI3D::compute_file_suffix(int cycle, std::stringstream& fileSuffix) {
   fileSuffix << mFilePrefix << "."
              << "ssi";
@@ -373,6 +397,7 @@ void ESSI3D::new_helper(const std::string& fname) {
   m_hdf5helper = new ESSI3DHDF5(fname, global, window, m_ihavearray,
                                 m_precision, m_group);
   m_hdf5helper->set_ihavearray(m_ihavearray);
+  m_hdf5helper->set_magnitude(m_magnitude);
 }
 
 void ESSI3D::init_vel(bool closeFile) {
@@ -530,9 +555,12 @@ void ESSI3D::write_image_hdf5(int cycle, std::string& path, float_sw4 t,
   bool debug = false;
   /* debug = true; */
 
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < ncomp(); i++) {
     int nstep = (int)floor(m_ntimestep / m_dumpInterval);
-    compute_image(a_U[g], i, cycle);
+    if (m_magnitude)
+      compute_magnitude(a_U[g]);
+    else
+      compute_image(a_U[g], i, cycle);
     if (cycle > 0 &&
         (m_nbufstep == m_bufferInterval - 1 || cycle == nstep)) {
       if (m_precision == 4)
@@ -549,12 +577,12 @@ void ESSI3D::write_image_hdf5(int cycle, std::string& path, float_sw4 t,
   m_nbufstep++;
   m_nbufstep %= m_bufferInterval;
 
-  if (!(doWrite == 3 || doWrite == 0))
+  if (!(doWrite == ncomp() || doWrite == 0))
     fprintf(stderr,
             "Error with essioutput write_image_hdf5, not all variables are "
             "written correctly!\n");
 
-  if (doWrite == 3) {
+  if (doWrite == ncomp()) {
     if (debug)
       fprintf(stderr, "Rank %d: write_image_hdf5 cycle=%d/%d, m_nbufstep=%d\n",
               m_rank, cycle, m_ntimestep, m_nbufstep);

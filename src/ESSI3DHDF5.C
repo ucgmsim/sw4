@@ -58,7 +58,8 @@ ESSI3DHDF5::ESSI3DHDF5(const std::string& filename, int (&global)[3],
       m_filename(filename),
       m_ihavearray(ihavearray),
       m_precision(precision),
-      m_group(group) {
+      m_group(group),
+      m_magnitude(false) {
 #ifdef USE_HDF5
   bool debug = false;
   /* debug = true; */
@@ -439,10 +440,10 @@ void ESSI3DHDF5::init_write_vel(bool isRestart, int ntimestep,
 
   hid_t dset, dspace;
   if (myRank == 0) {
-    for (int c = 0; c < 3; c++) {
+    for (int c = 0; c < (m_magnitude ? 1 : 3); c++) {
       dspace = H5Screate_simple(num_dims, m_cycle_dims, m_cycle_dims);
       char var[100];
-      sprintf(var, "%svel_%d ijk layout", m_group.c_str(), c);
+      dataset_name(c, var);
 
       if (isRestart) {
           dset = H5Dopen(m_file_id, var, H5P_DEFAULT);
@@ -539,7 +540,7 @@ void ESSI3DHDF5::write_vel(void* window_array, int comp, int cycle, int nstep) {
   }
 
   char var[100];
-  sprintf(var, "%svel_%d ijk layout", m_group.c_str(), comp);
+  dataset_name(comp, var);
 #ifdef USE_HDF5_ASYNC
   dset = H5Dopen_async(m_file_id, var, H5P_DEFAULT, m_es_id);
 #else
@@ -585,6 +586,13 @@ void ESSI3DHDF5::write_vel(void* window_array, int comp, int cycle, int nstep) {
 
 #endif
   return;
+}
+
+void ESSI3DHDF5::dataset_name(int comp, char* var) {
+  if (m_magnitude)
+    sprintf(var, "%smag ijk layout", m_group.c_str());
+  else
+    sprintf(var, "%svel_%d ijk layout", m_group.c_str(), comp);
 }
 
 #ifdef USE_HDF5

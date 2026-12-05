@@ -3998,6 +3998,7 @@ void EW::processESSI3D( char* buffer )
    int compressionMode = 0;
    double compressionPar;
    bool allGrids = false;
+   bool magnitude = false;
    
    // Default is whole domain
    coordBox[0] = zero;
@@ -4077,6 +4078,16 @@ void EW::processESSI3D( char* buffer )
              allGrids = false;
           else
              badOption("ssioutput grids (expected all or top)", token);
+      }
+      else if (startswith("mode=", token))
+      {
+          token += 5; // skip mode=
+          if (strcmp(token, "mag") == 0)
+             magnitude = true;
+          else if (strcmp(token, "vel") == 0)
+             magnitude = false;
+          else
+             badOption("ssioutput mode (expected mag or vel)", token);
       }
       else if (startswith("precision=", token))
       {
@@ -4183,6 +4194,7 @@ void EW::processESSI3D( char* buffer )
 
    ESSI3D* essi3d = new ESSI3D( this, filePrefix, dumpInterval, bufferInterval, coordBox, depth, precision, compressionMode, compressionPar);
    essi3d->set_all_grids(allGrids);
+   essi3d->set_magnitude(magnitude);
    addESSI3D( essi3d );
 }
 

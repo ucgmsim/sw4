@@ -75,6 +75,8 @@ class ESSI3DHDF5 {
 
   const std::string& filename() { return m_filename; };
   void set_ihavearray(bool ihavearray) { m_ihavearray = ihavearray; };
+  // mode=mag: one dataset "mag ijk layout" instead of "vel_{0,1,2} ijk layout"
+  void set_magnitude(bool mag) { m_magnitude = mag; };
   void finalize_hdf5();
 
  protected:
@@ -89,6 +91,8 @@ class ESSI3DHDF5 {
   int m_global[3];
   int m_precision;
   std::string m_group;  // "" (root) or "grid<g>/"
+  bool m_magnitude;
+  void dataset_name(int comp, char* var);
 
 #ifdef USE_HDF5
   hsize_t m_window_dims[4];  // for just this proc, this cycle
