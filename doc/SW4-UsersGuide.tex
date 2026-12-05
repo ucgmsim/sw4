@@ -4295,19 +4295,23 @@ written to an HDF5 group \verb+grid+$g$ with its own grid spacing, dimensions,
 chunking and compression (see Section~\ref{sec:ssioutput-format}). Grids are numbered as
 in the rest of \emph{SW4}: $g=0$ is the coarsest (deepest) grid. The $x,y$ box is snapped
 to each grid's own nodes ($i_{start}=\lfloor x_{min}/h_g\rfloor+1$,
-$i_{end}=\lceil x_{max}/h_g\rceil+1$), and on a grid below the top one the
+$i_{end}=\lceil x_{max}/h_g\rceil+1$), so a coarser grid can span one node more than
+the finer grids on each side. On a grid below the top one the
 layers with $z_{min,g}+(k-1)h_g$ up to the first one at or below {\bf depth} are written,
 where $z_{min,g}$ is the top of grid $g$. A grid whose top is at or below {\bf depth} is
 skipped. The grid points on an interface between two grids are written in both of them
 (the bottom layer of the finer grid and the top layer of the coarser grid; with a
 refinement ratio of two, every other point of the finer layer coincides with a point of
-the coarser one).
+the coarser one). Two stacked curvilinear grids are supported; their shared interface
+is not flat, and both grids store the same $z$ coordinates on it.
 
-With {\bf mode=mag}, the magnitude $\sqrt{u_x^2+u_y^2+u_z^2}$ is written as a single
+With {\bf mode=mag}, the magnitude $\sqrt{u_x^2+u_y^2+u_z^2}$ of the solution vector
+(ground velocity for slip-rate sources such as {\tt rupture}) is written as a single
 dataset \verb+mag ijk layout+ instead of the three components, which reduces the buffer
 memory, the amount of data written and the file size by about a factor of three.
 When topography is present, i.e., the top grid is curvilinear, each file also
-includes the $z$-coordinates of the requested points in the curvilinear grid.
+includes the $z$-coordinates of the requested points in the curvilinear grid
+(with {\bf grids=all}, one ``z coordinates'' dataset per curvilinear grid).
 Note that the grid coordinates are only saved when the
 input file contains a \verb+topography+ command.
 
@@ -5976,7 +5980,12 @@ the top grid) and each \verb+grid+$g$ group carry these attributes:
 		``z first'', ``z last'' & double   & $z$ of the first and last layer written (Cartesian grids only) \\ \hline
 	\end{tabular}
 \end{center}
-Layers on an interface between two grids are stored in both grids.
+All numeric attributes are stored as 1-D arrays, including the scalar ones (size 1);
+``curvilinear'' is an integer, 0 or 1. A curvilinear grid has no ``z first'' or
+``z last'' attribute and the $z$ component of its ``origin'' is nominal: read its
+``z coordinates'' dataset instead. Layers on an interface between two grids are stored
+in both grids; on an interface between two curvilinear grids, both store the same
+(non-flat) $z$.
 
 
 %% For this reason, we will not describe the binary format here. If you really want to
