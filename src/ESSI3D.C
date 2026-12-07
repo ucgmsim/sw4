@@ -154,14 +154,14 @@ void ESSI3D::setup() {
     cout << "Global index range:"
          << " i=(" << mGlobalDims[0] << " , " << mGlobalDims[1] << "), j=("
          << mGlobalDims[2] << " , " << mGlobalDims[3] << "), k=("
-         << mGlobalDims[4] << " , " << mGlobalDims[5] << ")" << endl;
+         << mGlobalDims[4] << " , " << mGlobalDims[5] << ")" << '\n';
   }
 
   if (debug)
     cout << "ESSI3D rank: " << m_rank << ", local index range: i=("
          << mWindow[0] << " , " << mWindow[1] << "), j=(" << mWindow[2] << " , "
          << mWindow[3] << "), k=(" << mWindow[4] << " , " << mWindow[5] << ")"
-         << endl;
+         << '\n';
 
   if (m_ihavearray) {
     size_t npts = ((size_t)(mWindow[1] - mWindow[0]) + 1) *

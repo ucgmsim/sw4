@@ -623,7 +623,7 @@ void ESSI3DHDF5::write_grid_attributes(int grid, double h,
     loc = H5Gcreate2(m_file_id, m_group.substr(0, m_group.size() - 1).c_str(),
                      H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
   if (loc < 0) {
-    cerr << "ssioutput: could not create group " << m_group << endl;
+    cerr << "ssioutput: could not create group " << m_group << '\n';
     MPI_Abort(MPI_COMM_WORLD, -1);
   }
   int curvi = curvilinear ? 1 : 0;
