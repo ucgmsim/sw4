@@ -1,0 +1,11 @@
+# ssioutput grids=all test: flat free surface, three Cartesian grids
+# (h = 50 m above z = 600 m, 100 m down to 1800 m, 200 m below).
+# The ssioutput lines are appended by run_ssioutput_tests.py.
+grid h=200 x=8000 y=8000 z=4000
+time t=1.2
+supergrid gp=10
+refinement zmax=1800
+refinement zmax=600
+block vp=4000 vs=2000 rho=2600
+block vp=2000 vs=1000 rho=2000 z2=600
+source x=4000 y=3800 z=700 mxy=1e15 myz=5e14 t0=0.3 freq=12 type=Gaussian

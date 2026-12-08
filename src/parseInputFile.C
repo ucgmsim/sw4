@@ -3997,6 +3997,8 @@ void EW::processESSI3D( char* buffer )
    int precision = 8;
    int compressionMode = 0;
    double compressionPar;
+   bool allGrids = false;
+   bool magnitude = false;
    
    // Default is whole domain
    coordBox[0] = zero;
@@ -4066,6 +4068,26 @@ void EW::processESSI3D( char* buffer )
           coordValue = atof(token);
           depth = min(m_global_zmax, coordValue);
           depth = max(zero, depth);
+      }
+      else if (startswith("grids=", token))
+      {
+          token += 6; // skip grids=
+          if (strcmp(token, "all") == 0)
+             allGrids = true;
+          else if (strcmp(token, "top") == 0)
+             allGrids = false;
+          else
+             badOption("ssioutput grids (expected all or top)", token);
+      }
+      else if (startswith("mode=", token))
+      {
+          token += 5; // skip mode=
+          if (strcmp(token, "mag") == 0)
+             magnitude = true;
+          else if (strcmp(token, "vel") == 0)
+             magnitude = false;
+          else
+             badOption("ssioutput mode (expected mag or vel)", token);
       }
       else if (startswith("precision=", token))
       {
@@ -4146,8 +4168,14 @@ void EW::processESSI3D( char* buffer )
       cout << "WARNING: SW4 is not compiled with SZ but SZ command is used " << endl;
 #endif
 
-   if (compressionMode != 0 && bufferInterval == 1) 
+   // Compressed chunks span bufferInterval frames, so with compression a
+   // bufferInterval of 1 (the default) is replaced by 100. The effective value
+   // and the buffer memory are printed by ESSI3D::setup.
+   bool bufferDefaulted = false;
+   if (compressionMode != 0 && bufferInterval == 1) {
      bufferInterval = 100;
+     bufferDefaulted = true;
+   }
 
    // Check the specified min/max values make sense
    for (int d=0; d < 2*2; d+=2)
@@ -4171,6 +4199,9 @@ void EW::processESSI3D( char* buffer )
    }
 
    ESSI3D* essi3d = new ESSI3D( this, filePrefix, dumpInterval, bufferInterval, coordBox, depth, precision, compressionMode, compressionPar);
+   essi3d->set_all_grids(allGrids);
+   essi3d->set_magnitude(magnitude);
+   essi3d->set_buffer_defaulted(bufferDefaulted);
    addESSI3D( essi3d );
 }
 

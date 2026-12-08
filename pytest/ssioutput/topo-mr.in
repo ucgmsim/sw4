@@ -1,0 +1,10 @@
+# ssioutput grids=all test: curvilinear top grid over a Gaussian hill,
+# above two Cartesian grids (100 m above z = 2200 m, 200 m below).
+# The ssioutput lines are appended by run_ssioutput_tests.py.
+grid h=200 x=8000 y=8000 z=4600
+time t=1.2
+supergrid gp=10
+topography input=gaussian zmax=1200 order=3 gaussianAmp=300 gaussianXc=4000 gaussianYc=4000 gaussianLx=1500 gaussianLy=1500
+refinement zmax=2200
+block vp=4000 vs=2000 rho=2600
+source x=4000 y=3800 z=1200 mxy=1e15 myz=5e14 t0=0.3 freq=12 type=Gaussian

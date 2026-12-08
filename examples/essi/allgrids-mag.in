@@ -1,0 +1,20 @@
+# ssioutput with grids=all and mode=mag: the magnitude of the solution on all
+# three grids of a mesh-refined model, ZFP compressed (needs SW4 built with
+# HDF5 and ZFP). A few seconds on 4 MPI ranks.
+#
+# Grids (0 = coarsest): h=200 m below z=1800 m, h=100 m from 600 to 1800 m,
+# h=50 m above 600 m. The output file allgrids-mag/vol.ssi holds the top grid
+# in the root datasets ("mag ijk layout") and grids 0 and 1 in groups
+# /grid0 and /grid1. See the ssioutput section of the user's guide.
+grid h=200 x=8000 y=8000 z=4000
+time t=1.2
+fileio path=allgrids-mag
+supergrid gp=10
+refinement zmax=1800
+refinement zmax=600
+block vp=4000 vs=2000 rho=2600
+block vp=2000 vs=1000 rho=2000 z2=600
+source x=4000 y=3800 z=700 mxy=1e15 myz=5e14 t0=0.3 freq=12 type=Gaussian
+
+# 18 frames every 5 steps, buffered 6 at a time; depth=3000 includes all grids
+ssioutput file=vol grids=all mode=mag depth=3000 precision=4 dumpInterval=5 bufferInterval=6 zfp-accuracy=1e-3

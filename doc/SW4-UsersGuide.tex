@@ -4258,7 +4258,7 @@ The \verb+mode+ keyword can have the following values:
 \label{keyword:ssioutput}
 \begin{flushleft}
 	\bf Syntax:\\ \tt
-	ssioutput file=... dumpInterval=... bufferInterval=... xmin=... xmax=... ymin=... ymax=... depth=... compression\_option=...\\
+	ssioutput file=... dumpInterval=... bufferInterval=... xmin=... xmax=... ymin=... ymax=... depth=... grids=... mode=... compression\_option=...\\
 	\bf Required parameter:\\
 	file, xmin, xmax, ymin, ymax, depth.
 \end{flushleft}
@@ -4282,17 +4282,51 @@ number of time steps in a file, it allows down-sampling the data to reduce the o
 
 Note that when the \verb+checkpoint+ command is being used, it is best to have {\bf cycleInterval} divisible by  {\bf dumpInterval}. This is to guarantee that both the checkpoint and SSI files are written after the same time step.
 
-Note that only data from the topmost grid can be output, which may or may
+By default ({\bf grids=top}) only data from the topmost grid is output, which may or may
 not include topography and in the case of mesh refinement, will not
 span the whole vertical domain.
 The {\bf depth=...} option will use the horizontal grid spacing to estimate a
 fixed number of grid points to output in the {\emph k-}direction.
+
+With {\bf grids=all}, every grid that has at least one grid point above
+{\bf depth} is written to the same file. The top grid is written exactly as with
+{\bf grids=top} (same datasets at the root of the file), and each other grid $g$ is
+written to an HDF5 group \verb+grid+$g$ with its own grid spacing, dimensions,
+chunking and compression (see Section~\ref{sec:ssioutput-format}). Grids are numbered as
+in the rest of \emph{SW4}: $g=0$ is the coarsest (deepest) grid. The $x,y$ box is snapped
+to each grid's own nodes ($i_{start}=\lfloor x_{min}/h_g\rfloor+1$,
+$i_{end}=\lceil x_{max}/h_g\rceil+1$), so a coarser grid can span one node more than
+the finer grids on each side. On a grid below the top one the
+layers with $z_{min,g}+(k-1)h_g$ up to the first one at or below {\bf depth} are written,
+where $z_{min,g}$ is the top of grid $g$. A grid whose top is at or below {\bf depth} is
+skipped. The grid points on an interface between two grids are written in both of them
+(the bottom layer of the finer grid and the top layer of the coarser grid; with a
+refinement ratio of two, every other point of the finer layer coincides with a point of
+the coarser one). Two stacked curvilinear grids are supported; their shared interface
+is not flat, and both grids store the same $z$ coordinates on it.
+
+With {\bf mode=mag}, the magnitude $\sqrt{u_x^2+u_y^2+u_z^2}$ of the solution vector
+(ground velocity for slip-rate sources such as {\tt rupture}) is written as a single
+dataset \verb+mag ijk layout+ instead of the three components, which reduces the buffer
+memory, the amount of data written and the file size by about a factor of three.
 When topography is present, i.e., the top grid is curvilinear, each file also
-includes the $z$-coordinates of the requested points in the curvilinear grid.
+includes the $z$-coordinates of the requested points in the curvilinear grid
+(with {\bf grids=all}, one ``z coordinates'' dataset per curvilinear grid).
 Note that the grid coordinates are only saved when the
 input file contains a \verb+topography+ command.
 
 To imporve the I/O performance, {\bf bufferInterval} should be set. We found setting it 400 to 800 are good in large scale simulations.
+Each rank holds {\bf bufferInterval} output frames of its part of the requested region
+in memory (three components, or one with {\bf mode=mag}) before writing them, and a
+compressed chunk spans {\bf bufferInterval} frames. When compression is used and
+{\bf bufferInterval} is 1 (the default), it is set to 100. At start-up \emph{SW4} prints,
+for each \verb+ssioutput+ command, the effective {\bf bufferInterval} and the
+maximum per-rank and total buffer memory, e.g.
+\begin{verbatim}
+ssioutput file=vol.ssi: grids=all (3 written), mode=mag, bufferInterval=100
+  (set from 1 because compression is on), buffer memory max 104.9 MB per rank, ...
+\end{verbatim}
+Set {\bf bufferInterval} explicitly when this is too much memory.
 
 
 
@@ -4311,6 +4345,10 @@ The file format is described in Section~\ref{sec:ssioutput-format}.
 		ymin           & starting $y$ location of requested SSI region    & real       & m           & 0             \\ \hline
 		ymax           & ending $y$ location of requested SSI region      & real       & m           & $y_{max}$     \\ \hline
 		depth          & approx depth of output over requested SSI region & real       & m           & 0             \\ \hline
+		bufferInterval & number of output frames buffered before a write  & int        & none        & 1 (100 with compression) \\ \hline
+		grids          & {\tt top}: top grid only; {\tt all}: every grid above depth & string & none & top     \\ \hline
+		mode           & {\tt vel}: three components; {\tt mag}: magnitude only & string & none  & vel           \\ \hline
+		precision      & 4 or 8 byte floating point output                & int        & none        & 8             \\ \hline
 		zfp-accuracy   & use ZFP lossy compression accuracy mode          & float      & none        & N/A           \\ \hline
 		zfp-precision  & use ZFP lossy compression precision mode         & float      & none        & N/A           \\ \hline
 		zfp-rate       & use ZFP lossy compression rate mode              & float      & none        & N/A           \\ \hline
@@ -5909,6 +5947,45 @@ The format of the \verb+ssioutput+ files is self-describing in HDF5
 		``z coordinates''             & H5T\_IEEE\_F64LE & (optional) 3D size \\ \hline
 	\end{tabular}
 \end{center}
+The data are F32 with {\bf precision=4}. The ``cycle start, end'' dataset is not
+written by the current version. With {\bf mode=mag} the three ``vel'' datasets are
+replaced by one dataset ``mag ijk layout'' of the same size. The data arrays have
+dimensions (time, $i$, $j$, $k$), with $k$ varying fastest.
+
+With {\bf grids=all}, the root datasets above still hold the top grid, and the file
+also has the following attributes on the root group:
+\begin{center}
+	\begin{tabular}{lll}\hline
+		Name                  & Type    & Meaning \\ \hline
+		``number of grids''   & int     & number of grids in the file (top grid included) \\ \hline
+		``grids''             & int[n]  & their \emph{SW4} grid indices, ascending (0 = coarsest, deepest) \\ \hline
+		``top grid''          & int     & index of the top grid, stored in the root datasets \\ \hline
+		``grid layout''       & string  & a short description of this layout \\ \hline
+	\end{tabular}
+\end{center}
+Each other grid $g$ listed in ``grids'' is stored in group \verb+grid+$g$, which
+holds ``vel\_\{0,1,2\} ijk layout'' (or ``mag ijk layout'') with that grid's own
+dimensions, and ``z coordinates'' if the grid is curvilinear. The root group (for
+the top grid) and each \verb+grid+$g$ group carry these attributes:
+\begin{center}
+	\begin{tabular}{lll}\hline
+		Name                  & Type       & Meaning \\ \hline
+		``grid index''        & int        & \emph{SW4} grid index $g$ \\ \hline
+		``grid spacing''      & double     & $h_g$ (m) \\ \hline
+		``index start''       & int[3]     & global 1-based $(i,j,k)$ of array element $(\cdot,0,0,0)$ \\ \hline
+		``index count''       & int[3]     & number of points written in $i$, $j$, $k$ \\ \hline
+		``origin''            & double[3]  & $(x,y,z)$ of that point: $((i_0-1)h_g, (j_0-1)h_g, z_{min,g}+(k_0-1)h_g)$, \\
+		                      &            & with $z_{min,g}=0$ for the top grid (nominal $z$ if curvilinear) \\ \hline
+		``curvilinear''       & int        & 1 if the grid is curvilinear (then use ``z coordinates'') \\ \hline
+		``z first'', ``z last'' & double   & $z$ of the first and last layer written (Cartesian grids only) \\ \hline
+	\end{tabular}
+\end{center}
+All numeric attributes are stored as 1-D arrays, including the scalar ones (size 1);
+``curvilinear'' is an integer, 0 or 1. A curvilinear grid has no ``z first'' or
+``z last'' attribute and the $z$ component of its ``origin'' is nominal: read its
+``z coordinates'' dataset instead. Layers on an interface between two grids are stored
+in both grids; on an interface between two curvilinear grids, both store the same
+(non-flat) $z$.
 
 
 %% For this reason, we will not describe the binary format here. If you really want to
