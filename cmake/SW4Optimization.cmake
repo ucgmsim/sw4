@@ -18,11 +18,42 @@
 # -fassociative-math, -freciprocal-math, -fno-signed-zeros, -ffinite-math-only,
 # and Intel's -fp-model=fast (which is icpx's DEFAULT -- see below).
 #
-# The one deliberate exception is FMA contraction. Both GCC and icpx default to
+# There are two deliberate exceptions.
+#
+# The first is FMA contraction. Both GCC and icpx default to
 # contracting a*b+c into a single fused instruction, which rounds once instead
 # of twice. That changes results relative to a non-FMA build -- generally for
 # the better, but it is not bit-reproducible across architectures. Set
 # SW4_STRICT_FP=ON to turn contraction off and get reproducibility instead.
+#
+# The second is flush-to-zero / denormals-are-zero (SW4_FTZ, default ON). It is
+# not a compiler flag: main() sets the FTZ and DAZ bits of MXCSR at run time
+# (src/denormals.h), and SW4_FTZ=0 in the environment turns it off for one run
+# without rebuilding. It changes exactly one thing: a float below
+# FLT_MIN = 1.2e-38 (double: DBL_MIN = 2.2e-308) that an SSE/AVX instruction
+# reads or produces becomes zero. Those values are some thirty orders of
+# magnitude below any amplitude a run reports, and station traces move by less
+# than the run-to-run noise (tests/cases/workflow/ftz.toml checks 1e-5).
+#
+# Why it is needed: on Intel x86 every denormal operand takes a microcode
+# assist, and a wave simulation fills its grid with denormals as the field
+# ahead of the wavefront and in the attenuating and absorbing layers decays
+# towards zero. -fp-model=fast and -ffast-math set FTZ/DAZ at start-up as a
+# side effect (icpx in main's prologue, GCC through crtfastmath.o);
+# -fp-model=precise does not. Measured on MareNostrum 5 (Sapphire Rapids,
+# icpx, single precision, 2 Hz, 9.07e9 points, 1092 ranks x 4 threads): without
+# FTZ the step time climbed from 2.40 to 4.96 s/step over 310 pre-roll steps
+# and to 5.9 s/step in the main loop; with FTZ|DAZ it stayed at 2.37-2.40
+# s/step, about 2.4x over the whole run. SPECFEM (force_ftz() in main) and
+# LAMMPS (issue #5213, the same icpx + -fp-model precise situation) do the
+# same.
+#
+# Why this is not a back door to the fast-math family refused here: FTZ/DAZ
+# does not reassociate, contract, take reciprocals, drop signed zeros or
+# assume finite values, so the compiler still emits every isnan() guard and
+# NaN/Inf propagate as before (failonnan still aborts: tests/cases/stability/
+# default-cfl.toml). The flags below stay refused even though they would also
+# set FTZ/DAZ; that side effect is what SW4_FTZ provides on its own.
 # ---------------------------------------------------------------------------
 
 set(SW4_TARGET "auto" CACHE STRING
@@ -35,6 +66,11 @@ set_property(CACHE SW4_TARGET PROPERTY STRINGS
 
 option(SW4_STRICT_FP
        "Disable FMA contraction for bit-reproducible results across machines." OFF)
+# Default state of FTZ/DAZ (see the policy above); the environment variable
+# SW4_FTZ=0|1 overrides it per run. CMakeLists.txt passes it to the sw4 and
+# sw4mopt drivers as SW4_FTZ_DEFAULT.
+option(SW4_FTZ
+       "Set flush-to-zero and denormals-are-zero (x86 MXCSR) at start-up. Run-time override: SW4_FTZ=0|1." ON)
 option(SW4_LTO
        "Enable link-time / interprocedural optimisation. Slower builds." OFF)
 option(SW4_OPT_REPORT
@@ -331,7 +367,7 @@ endif()
 message(STATUS "SW4 target:      ${SW4_RESOLVED_TARGET}  (${_target_note})")
 message(STATUS "SW4 arch flags:  ${SW4_RESOLVED_ARCH_FLAGS}")
 message(STATUS "SW4 opt flags:   ${SW4_RESOLVED_CXX_OPT}")
-message(STATUS "SW4 strict FP:   ${SW4_STRICT_FP}   LTO: ${SW4_LTO}")
+message(STATUS "SW4 strict FP:   ${SW4_STRICT_FP}   LTO: ${SW4_LTO}   FTZ/DAZ: ${SW4_FTZ}")
 
 # ---------------------------------------------------------------------------
 # 5. Heavily-nested kernels: raise the complete-unroll budget

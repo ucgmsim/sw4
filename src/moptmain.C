@@ -8,6 +8,7 @@
 #include "Mopt.h"
 #include "compute_f.h"
 #include "sw4-prof.h"
+#include "denormals.h"
 
 #ifndef SW4_NOOMP
 #include <omp.h>
@@ -1755,7 +1756,7 @@ void misfit_surface( int ix1, int jx1, int kx1, int ix2, int jx2, int kx2,
 
 //-----------------------------------------------------------------------
 int start_minv( int argc, char **argv, string& input_file, int& myRank,
-		int& nProcs )
+		int& nProcs, const Sw4Denormals& denormals )
 {
   stringstream reason;
 
@@ -1807,6 +1808,7 @@ int start_minv( int argc, char **argv, string& input_file, int& myRank,
   if (myRank == 0) 
   {
     cout << ewversion::getVersionInfo() << endl;
+    sw4_denormals_report( denormals, cout );
     cout << "Input file: " << input_file << endl;
   }
   MPI_Comm_size(MPI_COMM_WORLD, &nProcs);
@@ -1816,9 +1818,13 @@ int start_minv( int argc, char **argv, string& input_file, int& myRank,
 //-----------------------------------------------------------------------
 int main(int argc, char **argv)
 {
+  // First, before MPI_Init and any OpenMP region, so that MPI progress threads
+  // and OpenMP workers inherit it: see denormals.h.
+  const Sw4Denormals denormals = sw4_denormals_init();
+
   string fileName;
   int myRank, nProcs;
-  int status = start_minv( argc, argv, fileName, myRank, nProcs );
+  int status = start_minv( argc, argv, fileName, myRank, nProcs, denormals );
   
   if( status == 0 )
   {
