@@ -9432,7 +9432,7 @@ int EW::fit_sls_weights(float_sw4 q0, const vector<float_sw4> &omc,
   int n = m_number_mechanisms;
   int nc = omc.size();
   vector<double> a_(n * nc);
-#define a(i, j) a_[i + j * nc]
+#define a(i, j) a_[(i) + (j) * nc]
   if (m_att_q_gamma > 0) {
     vector<double> b(nc, 1.0);
     for (int q = 0; q < nc; q++) {
@@ -9626,8 +9626,8 @@ void EW::setup_viscoelastic() {
       for (int k = m_kStart[g]; k <= m_kEnd[g]; k++)
         for (int j = m_jStart[g]; j <= m_jEnd[g]; j++)
           for (int i = m_iStart[g]; i <= m_iEnd[g]; i++) {
-            double *beta = new double[nc];
-            double *gamma = new double[nc];
+            double *beta = new double[nc]();
+            double *gamma = new double[nc]();
             int info = 0;
 
             float_sw4 mu_tmp = mMu[g](i, j, k);
@@ -9788,8 +9788,8 @@ void EW::reverse_setup_viscoelastic() {
           for (int i = m_iStart[g]; i <= m_iEnd[g]; i++) {
 
             float_sw4 mu, lambda;
-            double *beta = new double[nc];
-            double *gamma = new double[nc];
+            double *beta = new double[nc]();
+            double *gamma = new double[nc]();
             int info = 0;
 
             float_sw4 mu_tmp = mMu[g](i, j, k);
