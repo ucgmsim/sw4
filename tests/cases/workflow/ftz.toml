@@ -1,0 +1,74 @@
+description = "FTZ/DAZ (src/denormals.h): one binary, run with its build default (FTZ and DAZ on) and with SW4_FTZ=0. Flushing values below FLT_MIN = 1.2e-38 (double: 2.2e-308) to zero must not move the station traces: relative L2 <= 1e-5, at or below the existing run-to-run noise (~1e-6). The startup line must report the state, its reason, and that every OpenMP worker inherited the master's MXCSR. Uses the mini-NZ 0.25 Hz shape (sfile, topography, attenuation nmech=3, supergrid, SRF) and, nightly, the 3-level 1 Hz shape. Expects an x86 build with the default SW4_FTZ=ON."
+labels = ["workflow", "hdf5", "proj", "ftz"]
+requires = ["hdf5", "proj"]
+input = "mininz.in"
+generate = "mininz"
+ranks = 2
+threads = 2
+timeout = 600
+
+[params]
+t = 6.0
+fc2 = 0.3
+image_dt = 6.0
+hfine = 400.0
+levels = 1
+
+[[run]]
+name = "default"
+# Empty means "not set": the build default applies even if the caller's
+# environment exports SW4_FTZ.
+env = { SW4_FTZ = "" }
+
+[[run]]
+name = "off"
+env = { SW4_FTZ = "0" }
+
+[[run]]
+name = "1hz-default"
+tier = "nightly"
+params = { levels = 3 }
+env = { SW4_FTZ = "" }
+
+[[run]]
+name = "1hz-off"
+tier = "nightly"
+params = { levels = 3 }
+env = { SW4_FTZ = "0" }
+
+[[check]]
+name = "on-vs-off"
+kind = "traces_agree"
+runs = ["default", "off"]
+rtol = 1e-5
+
+[[check]]
+name = "1hz-on-vs-off"
+kind = "traces_agree"
+runs = ["1hz-default", "1hz-off"]
+rtol = 1e-5
+
+[[check]]
+name = "startup-line-on"
+kind = "stdout_present"
+runs = ["default"]
+# The backreference requires every OpenMP thread to have FTZ|DAZ set.
+patterns = ['^FTZ/DAZ: on \(build default SW4_FTZ=ON\), MXCSR=0x[0-9a-f]{4}, OpenMP threads with FTZ\|DAZ: (\d+) of \1$']
+
+[[check]]
+name = "startup-line-off"
+kind = "stdout_present"
+runs = ["off"]
+patterns = ['^FTZ/DAZ: off \(environment SW4_FTZ=0\), MXCSR=0x[0-9a-f]{4}, OpenMP threads with FTZ\|DAZ: 0 of \d+$']
+
+[[check]]
+name = "no-nan"
+kind = "stdout_absent"
+patterns = ["no convergence", "nan", "NaN"]
+runs = ["default", "off"]
+
+[[check]]
+name = "no-nan-nightly"
+kind = "stdout_absent"
+patterns = ["no convergence", "nan", "NaN"]
+runs = ["1hz-default", "1hz-off"]

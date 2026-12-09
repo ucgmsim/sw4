@@ -39,6 +39,8 @@ expect = "failure"
 # In double max|U| stays finite (2e73 at t=30 s), so it is the max|U| limit
 # that fires; in float the solution overflows to Inf and the NaN/Inf checks do.
 stdout_regex = "FATAL: the solution (has diverged|contains NaN or Inf)|failonnan triggered"
+# With the build's default FTZ/DAZ (see check failonnan-with-ftz).
+env = { SW4_FTZ = "" }
 
 [[check]]
 name = "bounded-cfl0.9"
@@ -50,3 +52,10 @@ name = "bounded-default-cfl"
 kind = "traces_bounded"
 runs = ["default-cfl"]
 xfail = "Default CFL 1.3 with a 12-point sponge and the default (tuned) supergrid damping grows without bound from t~20 s."
+
+[[check]]
+name = "failonnan-with-ftz"
+kind = "stdout_present"
+runs = ["default-cfl-failonnan"]
+patterns = ['^FTZ/DAZ: on \(build default SW4_FTZ=ON\)']
+description = "The failonnan abort above happened with FTZ/DAZ on: unlike fast-math, FTZ/DAZ leaves Inf/NaN and the isnan() guards intact (cmake/SW4Optimization.cmake)."
