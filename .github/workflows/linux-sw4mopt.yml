@@ -17,6 +17,12 @@ jobs:
     steps:
       - uses: actions/checkout@v2
 
+      - name: Cache HiGHS
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/highs
+          key: highs-${{ runner.os }}-${{ hashFiles('.github/ci/install-highs.sh') }}
+
       - name: Dependencies
         run: .github/workflows/dependencies-linux.sh
 

@@ -29,6 +29,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache HiGHS
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/highs
+          key: highs-${{ runner.os }}-${{ hashFiles('.github/ci/install-highs.sh') }}
+
       - name: Install ${{ matrix.compiler }} and dependencies
         run: .github/ci/install-compiler.sh ${{ matrix.compiler }}
 
@@ -45,6 +51,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2   # HEAD is the PR merged into its base; HEAD^1 is the base
+
+      - name: Cache HiGHS
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/highs
+          key: highs-${{ runner.os }}-${{ hashFiles('.github/ci/install-highs.sh') }}
 
       - name: Install clang-tidy and dependencies
         run: .github/ci/install-compiler.sh clang
