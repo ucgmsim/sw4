@@ -349,6 +349,69 @@ def stdout_present(ctx: Ctx) -> bool:
     return ok
 
 
+@check("files_identical")
+def files_identical(ctx: Ctx) -> bool:
+    """Output file `file` is byte-for-byte the same in all runs."""
+    name = ctx.opts["file"]
+    runs = ctx.run_names
+    ref = (ctx.run_dir(runs[0]) / name).read_bytes()
+    ok = True
+    for r in runs[1:]:
+        same = (ctx.run_dir(r) / name).read_bytes() == ref
+        print(f"  {'ok ' if same else 'BAD'} {r}/{name} {'identical to' if same else 'differs from'} {runs[0]}/{name}")
+        ok &= same
+    return ok
+
+
+_QFIT_HEAD = re.compile(r"\*\*\* Q\(f\) fit, gamma=\S+, transfreq=\S+ \[Hz\], relaxation freqs \[Hz\]:(.*)$", re.MULTILINE)
+_QFIT_ROW = re.compile(r"min (Qs|Qp)=(\S+): max \|Q/Q_target - 1\| = (\S+) over \[(\S+), (\S+)\] Hz, weights:(.*)$", re.MULTILINE)
+
+
+@check("q_fit")
+def q_fit(ctx: Ctx) -> bool:
+    """The fitted SLS model follows the target Q(f) over the attenuation band.
+
+    SW4 prints the relaxation frequencies and the fitted weights for the smallest
+    Qs and Qp of the model. From those this check evaluates the model's
+    Q(w) = Re M / Im M, with M/M_U = 1 - sum_nu w_nu om_nu / (om_nu + i w), and
+    compares it with the target: Q0 for f <= transfreq/1.25, Q0 (f/transfreq)^gamma
+    for f >= 1.25 transfreq, and log Q quadratic in log f in between (C1 corner),
+    taking gamma and transfreq from the run's parameters (default 0 and 1 Hz).
+    Passes when max |Q/Q_target - 1| is <= `tol` in every run, over the fitted
+    band, or over `band = [fmin, fmax]` (Hz) if given.
+    """
+    tol = ctx.tol("tol", 0.05)
+    band = ctx.opts.get("band")
+    ok = True
+    for r in ctx.run_names:
+        text = _output_text(ctx, r)
+        params = ctx.params(r)
+        gamma, ft = float(params.get("gamma", 0.0)), float(params.get("transfreq", 1.0))
+        head = _QFIT_HEAD.search(text)
+        rows = _QFIT_ROW.findall(text)
+        if not head or not rows:
+            print(f"FAIL {r}: SW4 printed no Q(f) fit report")
+            ok = False
+            continue
+        om_nu = 2 * np.pi * np.array(head.group(1).split(), dtype=float)
+        for name, q0, sw4_err, fmin, fmax, w in rows:
+            q0, w = float(q0), np.array(w.split(), dtype=float)
+            lo, hi = band if band else (float(fmin), float(fmax))
+            f = np.geomspace(lo, hi, 1001)
+            om = 2 * np.pi * f[:, None]
+            d = om_nu**2 + om**2
+            q = (1 - np.sum(w * om_nu**2 / d, axis=1)) / np.sum(w * om_nu * om / d, axis=1)
+            x = np.clip(np.log(f / ft) / np.log(1.25), -1, None)
+            target = q0 * 1.25 ** (gamma * np.where(x < 1, 0.25 * (x + 1) ** 2, x))
+            err = float(np.max(np.abs(q / target - 1)))
+            good = err <= tol
+            print(f"  {'ok ' if good else 'BAD'} {r} nmech={len(w)} gamma={gamma:g} transfreq={ft:g} Hz {name}0={q0:g}:"
+                  f" max |Q/Q_target - 1| = {err:.4f} over [{lo:g}, {hi:g}] Hz"
+                  f" (SW4 reports {float(sw4_err):.4f}; tol {tol:g})")
+            ok &= good
+    return ok
+
+
 @check("seismic_moment")
 def seismic_moment(ctx: Ctx) -> bool:
     """The total seismic moment SW4 prints equals the run's `m0` parameter in every run."""

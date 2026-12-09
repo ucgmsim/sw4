@@ -1,0 +1,366 @@
+description = "EN-08: the Q(f) fit (attenuation gamma=, transfreq=) over gamma x nmech x Q0, after Petersson and Sjogreen (2012) Fig. 2. A one-step run of a homogeneous block with Qs=Q0, Qp=2 Q0, cp/cs=1.8, band 0.05-5 Hz, transfreq=1 Hz; the check evaluates Q(f) of the fitted SLS model from the printed weights and compares it with the target. Measured max |Q/Q_target - 1| over Q0 = 15, 20, 50, 200 and Qs, Qp: gamma=0: n3 5.4%, n4 3.7%, n6 2.5%, n8 1.2%; gamma=0.3: n3 12.3%, n4 3.3%, n6 2.4%, n8 2.2%; gamma=0.6: n3 16.5%, n4 6.2%, n6 3.7%, n8 4.5%; gamma=0.8: n3 18.1%, n4 14.8%, n6 6.7%, n8 6.6%. For gamma >= 0.6 the error is set by the rounded corner at transfreq. With cp/cs=1.5 < sqrt(8/3) no mechanism has 3 lambda_nu + 2 mu_nu >= 0 and SW4 stops."
+labels = ["atten"]
+input = "atten-qf-fit.in"
+ranks = 1
+
+[params]
+transfreq = 1.0
+vp = 1800
+
+[[run]]
+name = "g0-n3-q15"
+params = { gamma = 0, nmech = 3, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0-n3-q20"
+params = { gamma = 0, nmech = 3, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0-n3-q50"
+params = { gamma = 0, nmech = 3, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0-n3-q200"
+params = { gamma = 0, nmech = 3, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0-n4-q15"
+params = { gamma = 0, nmech = 4, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0-n4-q20"
+params = { gamma = 0, nmech = 4, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0-n4-q50"
+params = { gamma = 0, nmech = 4, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0-n4-q200"
+params = { gamma = 0, nmech = 4, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0-n6-q15"
+params = { gamma = 0, nmech = 6, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0-n6-q20"
+params = { gamma = 0, nmech = 6, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0-n6-q50"
+params = { gamma = 0, nmech = 6, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0-n6-q200"
+params = { gamma = 0, nmech = 6, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0-n8-q15"
+params = { gamma = 0, nmech = 8, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0-n8-q20"
+params = { gamma = 0, nmech = 8, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0-n8-q50"
+params = { gamma = 0, nmech = 8, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0-n8-q200"
+params = { gamma = 0, nmech = 8, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.3-n3-q15"
+params = { gamma = 0.3, nmech = 3, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.3-n3-q20"
+params = { gamma = 0.3, nmech = 3, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.3-n3-q50"
+params = { gamma = 0.3, nmech = 3, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.3-n3-q200"
+params = { gamma = 0.3, nmech = 3, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.3-n4-q15"
+params = { gamma = 0.3, nmech = 4, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.3-n4-q20"
+params = { gamma = 0.3, nmech = 4, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.3-n4-q50"
+params = { gamma = 0.3, nmech = 4, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.3-n4-q200"
+params = { gamma = 0.3, nmech = 4, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.3-n6-q15"
+params = { gamma = 0.3, nmech = 6, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.3-n6-q20"
+params = { gamma = 0.3, nmech = 6, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.3-n6-q50"
+params = { gamma = 0.3, nmech = 6, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.3-n6-q200"
+params = { gamma = 0.3, nmech = 6, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.3-n8-q15"
+params = { gamma = 0.3, nmech = 8, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.3-n8-q20"
+params = { gamma = 0.3, nmech = 8, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.3-n8-q50"
+params = { gamma = 0.3, nmech = 8, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.3-n8-q200"
+params = { gamma = 0.3, nmech = 8, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.6-n3-q15"
+params = { gamma = 0.6, nmech = 3, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.6-n3-q20"
+params = { gamma = 0.6, nmech = 3, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.6-n3-q50"
+params = { gamma = 0.6, nmech = 3, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.6-n3-q200"
+params = { gamma = 0.6, nmech = 3, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.6-n4-q15"
+params = { gamma = 0.6, nmech = 4, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.6-n4-q20"
+params = { gamma = 0.6, nmech = 4, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.6-n4-q50"
+params = { gamma = 0.6, nmech = 4, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.6-n4-q200"
+params = { gamma = 0.6, nmech = 4, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.6-n6-q15"
+params = { gamma = 0.6, nmech = 6, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.6-n6-q20"
+params = { gamma = 0.6, nmech = 6, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.6-n6-q50"
+params = { gamma = 0.6, nmech = 6, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.6-n6-q200"
+params = { gamma = 0.6, nmech = 6, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.6-n8-q15"
+params = { gamma = 0.6, nmech = 8, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.6-n8-q20"
+params = { gamma = 0.6, nmech = 8, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.6-n8-q50"
+params = { gamma = 0.6, nmech = 8, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.6-n8-q200"
+params = { gamma = 0.6, nmech = 8, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.8-n3-q15"
+params = { gamma = 0.8, nmech = 3, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.8-n3-q20"
+params = { gamma = 0.8, nmech = 3, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.8-n3-q50"
+params = { gamma = 0.8, nmech = 3, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.8-n3-q200"
+params = { gamma = 0.8, nmech = 3, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.8-n4-q15"
+params = { gamma = 0.8, nmech = 4, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.8-n4-q20"
+params = { gamma = 0.8, nmech = 4, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.8-n4-q50"
+params = { gamma = 0.8, nmech = 4, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.8-n4-q200"
+params = { gamma = 0.8, nmech = 4, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.8-n6-q15"
+params = { gamma = 0.8, nmech = 6, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.8-n6-q20"
+params = { gamma = 0.8, nmech = 6, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.8-n6-q50"
+params = { gamma = 0.8, nmech = 6, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.8-n6-q200"
+params = { gamma = 0.8, nmech = 6, q0 = 200, qp = 400 }
+
+[[run]]
+name = "g0.8-n8-q15"
+params = { gamma = 0.8, nmech = 8, q0 = 15, qp = 30 }
+
+[[run]]
+name = "g0.8-n8-q20"
+params = { gamma = 0.8, nmech = 8, q0 = 20, qp = 40 }
+
+[[run]]
+name = "g0.8-n8-q50"
+params = { gamma = 0.8, nmech = 8, q0 = 50, qp = 100 }
+
+[[run]]
+name = "g0.8-n8-q200"
+params = { gamma = 0.8, nmech = 8, q0 = 200, qp = 400 }
+
+[[run]]
+name = "cpcs-1.5"
+params = { gamma = 0.3, nmech = 6, q0 = 20, qp = 40, vp = 1500 }
+expect = "failure"
+stdout_regex = "no mechanism has 3\\*lambda_nu \\+ 2\\*mu_nu >= 0"
+
+[[check]]
+name = "g0-n3"
+kind = "q_fit"
+runs = ["g0-n3-q15", "g0-n3-q20", "g0-n3-q50", "g0-n3-q200"]
+tol = 0.065
+
+[[check]]
+name = "g0-n4"
+kind = "q_fit"
+runs = ["g0-n4-q15", "g0-n4-q20", "g0-n4-q50", "g0-n4-q200"]
+tol = 0.05
+
+[[check]]
+name = "g0-n6"
+kind = "q_fit"
+runs = ["g0-n6-q15", "g0-n6-q20", "g0-n6-q50", "g0-n6-q200"]
+tol = 0.035
+
+[[check]]
+name = "g0-n8"
+kind = "q_fit"
+runs = ["g0-n8-q15", "g0-n8-q20", "g0-n8-q50", "g0-n8-q200"]
+tol = 0.02
+
+[[check]]
+name = "g0.3-n3"
+kind = "q_fit"
+runs = ["g0.3-n3-q15", "g0.3-n3-q20", "g0.3-n3-q50", "g0.3-n3-q200"]
+tol = 0.145
+
+[[check]]
+name = "g0.3-n4"
+kind = "q_fit"
+runs = ["g0.3-n4-q15", "g0.3-n4-q20", "g0.3-n4-q50", "g0.3-n4-q200"]
+tol = 0.045
+
+[[check]]
+name = "g0.3-n6"
+kind = "q_fit"
+runs = ["g0.3-n6-q15", "g0.3-n6-q20", "g0.3-n6-q50", "g0.3-n6-q200"]
+tol = 0.035
+
+[[check]]
+name = "g0.3-n8"
+kind = "q_fit"
+runs = ["g0.3-n8-q15", "g0.3-n8-q20", "g0.3-n8-q50", "g0.3-n8-q200"]
+tol = 0.03
+
+[[check]]
+name = "g0.6-n3"
+kind = "q_fit"
+runs = ["g0.6-n3-q15", "g0.6-n3-q20", "g0.6-n3-q50", "g0.6-n3-q200"]
+tol = 0.19
+
+[[check]]
+name = "g0.6-n4"
+kind = "q_fit"
+runs = ["g0.6-n4-q15", "g0.6-n4-q20", "g0.6-n4-q50", "g0.6-n4-q200"]
+tol = 0.075
+
+[[check]]
+name = "g0.6-n6"
+kind = "q_fit"
+runs = ["g0.6-n6-q15", "g0.6-n6-q20", "g0.6-n6-q50", "g0.6-n6-q200"]
+tol = 0.05
+
+[[check]]
+name = "g0.6-n8"
+kind = "q_fit"
+runs = ["g0.6-n8-q15", "g0.6-n8-q20", "g0.6-n8-q50", "g0.6-n8-q200"]
+tol = 0.055
+
+[[check]]
+name = "g0.8-n3"
+kind = "q_fit"
+runs = ["g0.8-n3-q15", "g0.8-n3-q20", "g0.8-n3-q50", "g0.8-n3-q200"]
+tol = 0.205
+
+[[check]]
+name = "g0.8-n4"
+kind = "q_fit"
+runs = ["g0.8-n4-q15", "g0.8-n4-q20", "g0.8-n4-q50", "g0.8-n4-q200"]
+tol = 0.17
+
+[[check]]
+name = "g0.8-n6"
+kind = "q_fit"
+runs = ["g0.8-n6-q15", "g0.8-n6-q20", "g0.8-n6-q50", "g0.8-n6-q200"]
+tol = 0.08
+
+[[check]]
+name = "g0.8-n8"
+kind = "q_fit"
+runs = ["g0.8-n8-q15", "g0.8-n8-q20", "g0.8-n8-q50", "g0.8-n8-q200"]
+tol = 0.08

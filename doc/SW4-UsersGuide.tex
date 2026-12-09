@@ -2183,6 +2183,36 @@ fewer mechanisms hold $Q$ close to constant (for example, $n=2$ with \verb+bandw
 $Q$ within about 5\% of its target over the band), but $Q$ is not controlled outside
 $[f_{min},f_{max}]$, so the band must cover all frequencies of interest in the simulation.
 
+By default $Q_S$ and $Q_P$ are approximately constant over the band. The \verb+gamma+ and
+\verb+transfreq+ options instead make them follow the frequency-dependent model of Withers, Olsen
+and Day~\cite{Withers-2015},
+\[
+	Q(f) = Q_0,\quad f\leq f_T,\qquad Q(f) = Q_0\left(\frac{f}{f_T}\right)^\gamma,\quad f > f_T,
+\]
+where $Q_0$ is the $Q_S$ or $Q_P$ value of the material model at each grid point, $\gamma$ =
+\verb+gamma+ and $f_T$ = \verb+transfreq+. For example,
+\begin{verbatim}
+attenuation nmech=6 phasefreq=1 maxfreq=5 gamma=0.3 transfreq=1
+\end{verbatim}
+keeps $Q$ constant below 1~Hz and lets it grow as $f^{0.3}$ above. The same $\gamma$ is used for
+$Q_S$ and $Q_P$. No set of mechanisms can follow the corner at $f_T$, so \emph{SW4} rounds it: $\log
+Q$ is quadratic in $\log f$ for $0.8f_T < f < 1.25f_T$ (the mean exponent there is $\gamma/2$), and
+$Q(f)$ is exact above and below. With $\gamma>0$, each collocation equation of the fit is scaled by
+the target $Q$, so that the relative error in $Q$ is minimized, and all mechanism weights are
+constrained to be non-negative, which energy stability requires~\cite{PetSjo-10b}. The fits for
+$Q_S$ and $Q_P$ use the same mechanisms, and a mechanism is dropped where it would make
+$3\lambda_\nu+2\mu_\nu<0$. With one $\gamma$ for both, the mechanism weights for $Q_P$ are close to
+those for $Q_S$ times $Q_S/Q_P$, so this holds when $V_P^2/V_S^2 > 4Q_P/(3Q_S)$, i.e.,
+$V_P/V_S>1.63$ for $Q_P=2Q_S$. If no mechanism is left, \emph{SW4} stops with an error message.
+\emph{SW4} prints the fitted weights and the largest relative error of the fitted $Q(f)$ over
+$[f_{min},f_{max}]$ for the smallest $Q_S$ and $Q_P$ of the model. A power law needs more
+mechanisms than constant $Q$. Over $[0.05,5]$~Hz with $f_T=1$~Hz, the largest errors are about
+3\%, 2.5\% and 2\% with $n=4$, 6 and 8 when $\gamma=0.3$, and 6\%, 4\% and 4.5\% when
+$\gamma=0.6$; $n=3$ gives 12--17\%. Use \verb+nmech+ between 5 and 8. Because $Q$ is not controlled
+outside $[f_{min},f_{max}]$ (it grows rapidly above $f_{max}$), $f_{max}$ should be at or above the
+highest frequency resolved by the mesh. The phase velocities are exact at \verb+phasefreq+ for the
+fitted $Q$ there, i.e., for $Q(f_r)$ rather than $Q_0$ when $f_r > f_T$.
+
 Instead of using \verb+maxfreq+, the upper frequency limit can alternatively be specified through the
 \verb+minppw+ option. In this case the material model is first evaluated to find $\min V_S/h$. The
 upper frequency limit is then calculated through the relation $P=\min V_s/(h
@@ -3223,7 +3253,7 @@ commands, and are ignored if present.
 \begin{flushleft}\bf
 	Syntax:\\
 	\tt
-	attenuation phasefreq=... nmech=... maxfreq=... minppw=... qmultiplier=... bandwidth=...
+	attenuation phasefreq=... nmech=... maxfreq=... minppw=... qmultiplier=... bandwidth=... gamma=... transfreq=...
 	\\
 	\bf Required parameters:\\
 	\rm None \\
@@ -3241,9 +3271,11 @@ commands, and are ignored if present.
 		wave length ($>0$) & real                                                                                 & None      & None                     \\ \hline
 		qmultiplier        & A number that will multiply both $Q_P$ and $Q_S$                                     & real$>0$  & None      & 1.0          \\ \hline
 		bandwidth          & Ratio $f_{max}/f_{min}$ ($>1$) of the frequency band where $Q_P$ and $Q_S$ are approximated & real & None & 100 \\ \hline
+		gamma              & Exponent $\gamma$ ($\geq 0$) of $Q(f)=Q_0(f/f_T)^\gamma$ above {\tt transfreq} & real & None & 0 \\ \hline
+		transfreq          & Transition frequency $f_T$ ($>0$) of $Q(f)$; $Q=Q_0$ below it & real & Hz & 1 \\ \hline
 	\end{tabular}
 \end{center}
-\index{attenuation parameters!phasefreq, nmech, maxfreq, minppw, qmultiplier, bandwidth}
+\index{attenuation parameters!phasefreq, nmech, maxfreq, minppw, qmultiplier, bandwidth, gamma, transfreq}
 If you specify the \verb+minppw+ option, the upper frequency limit is calculated based on the
 relation $P=\min C_S/(h f)$, i.e.,
 \[
@@ -3255,6 +3287,11 @@ inside the band, but $Q$ is not controlled outside it (it grows rapidly above $f
 $f_{min}$). Too many mechanisms for a narrow band over-fits: some mechanisms get negative weights
 (e.g.\ $n\geq 4$ with {\tt bandwidth}$\leq 12$). With \verb+nmech=1+ the single relaxation frequency
 is $f_{max}$ and \verb+bandwidth+ has no effect; it is also ignored when \verb+nmech=0+.
+With \verb+gamma+$>0$, $Q_P$ and $Q_S$ follow $Q(f)=Q_0$ for $f\leq f_T$ and
+$Q(f)=Q_0(f/f_T)^\gamma$ above, where $Q_0$ is the material model's $Q_P$ or $Q_S$ and
+$f_T$=\verb+transfreq+, with the corner at $f_T$ rounded over $[0.8f_T,1.25f_T]$ (see
+Section~\ref{sec:attenuation} for details and recommended numbers of mechanisms). The default
+\verb+gamma=0+ is the constant $Q$ model, and \verb+transfreq+ then has no effect.
 The {\tt qmultiplier} value will multiply $Q_P$ and $Q_S$ at all grid points, before the computation starts,
 \[
 	Q_P := {\tt qmultiplier} \times Q_P\qquad Q_S := {\tt qmultiplier} \times Q_S.

@@ -441,6 +441,12 @@ void set_materials();
 void set_anisotropic_materials();
 void setup_attenuation_relaxation(float_sw4 minvsoh );
 void setup_viscoelastic();
+float_sw4 attenuation_q(float_sw4 q0, float_sw4 omega) const;
+int fit_sls_weights(float_sw4 q0, const vector<float_sw4>& omc, const vector<bool>* active, double* weights) const;
+double velo_modulus_magnitude(const double* weights) const;
+int fit_viscoelastic_weights(float_sw4 qs, float_sw4 qp, double kappa_over_mu, bool unrelaxed,
+                             const vector<float_sw4>& omc, double* beta, double* gamma) const;
+void report_attenuation_fit(const vector<float_sw4>& omc);
 void setup_viscoelastic_tw();
 void reverse_setup_viscoelastic();
 void *use_twilight_forcing() { return m_twilight_forcing;};
@@ -1641,6 +1647,9 @@ int m_number_mechanisms;
 float_sw4 m_velo_omega, m_min_omega, m_max_omega, m_att_max_frequency, m_att_ppw;
 // ratio max/min of the frequency band where Q is fitted (default 100 = two decades)
 float_sw4 m_att_bandwidth;
+// frequency-dependent Q (attenuation gamma=, transfreq=): Q(f) = Q0 for f <= transfreq,
+// Q0*(f/transfreq)^gamma above it. gamma=0 (default) is constant Q.
+float_sw4 m_att_q_gamma, m_att_q_transfreq;
 float_sw4 m_qmultiplier;
 
 vector<Sarray> mQp, mQs;

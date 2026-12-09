@@ -580,6 +580,7 @@ EW::EW(const string &fileName, vector<vector<Source *>> &a_GlobalSources,
       m_min_omega(-1.0), m_max_omega(-1.0), m_geodynbc_found(false),
       m_geodynbc_center(false), m_do_geodynbc(false),
       m_att_use_max_frequency(false), m_att_ppw(8.0), m_att_bandwidth(100.0),
+      m_att_q_gamma(0.0), m_att_q_transfreq(1.0),
       m_inverse_problem(a_invproblem), m_maxit(0), m_maxrestart(0),
       m_iniguess_pos(false), m_iniguess_t0fr(false), m_iniguess_mom(false),
       m_iniguess_shifts(false), m_output_initial_seismograms(false),
@@ -9277,6 +9278,26 @@ void EW::setup_attenuation_relaxation(float_sw4 minvsoh) {
            "      max freq=%e [Hz], min_freq=%e [Hz], velo_freq=%e [Hz]\n\n",
            m_number_mechanisms, m_max_omega / 2 / M_PI, m_min_omega / 2 / M_PI,
            m_velo_omega / 2 / M_PI);
+    if (m_att_q_gamma > 0) {
+      float_sw4 fmax = m_max_omega / 2 / M_PI, fmin = m_min_omega / 2 / M_PI;
+      printf("      Q(f) = Q0 for f <= %e [Hz], Q0*(f/%e)^%g for f >= %e "
+             "[Hz], rounded corner between\n\n",
+             0.8 * m_att_q_transfreq, m_att_q_transfreq, m_att_q_gamma,
+             1.25 * m_att_q_transfreq);
+      if (m_att_q_transfreq >= fmax)
+        printf("WARNING: attenuation transfreq=%e [Hz] is not below max "
+               "freq=%e [Hz], so gamma has no effect where Q is fitted\n\n",
+               m_att_q_transfreq, fmax);
+      else if (m_att_q_transfreq < fmin)
+        printf("WARNING: attenuation transfreq=%e [Hz] is below min freq=%e "
+               "[Hz]: Q follows the power law over the whole fitted band and "
+               "its constant part is not modelled\n\n",
+               m_att_q_transfreq, fmin);
+      if (m_number_mechanisms < 4)
+        printf("WARNING: %i attenuation mechanism(s) can not follow a Q(f) "
+               "power law closely, use nmech >= 4 (5-8 recommended)\n\n",
+               m_number_mechanisms);
+    }
   }
   int n = m_number_mechanisms;
   if (n == 1) {
@@ -9288,6 +9309,278 @@ void EW::setup_attenuation_relaxation(float_sw4 minvsoh) {
     for (int k = 1; k <= n - 2; k++)
       mOmegaVE[k] = m_min_omega * pow(r, k);
   }
+}
+
+//-----------------------------------------------------------------------
+float_sw4 EW::attenuation_q(float_sw4 q0, float_sw4 omega) const {
+  // Q at angular frequency omega for a material with quality factor q0
+  // (Withers, Olsen and Day, 2015): q0 below the transition frequency f_T, the
+  // power law q0*(f/f_T)^gamma above it. The corner is rounded over [f_T/r,
+  // r*f_T], r = 1.25, where log Q is quadratic in log f: Q and dQ/df are
+  // continuous, the mean exponent there is gamma/2 and Q is the exact power law
+  // above r*f_T. gamma=0 returns q0 unchanged.
+  if (m_att_q_gamma == 0)
+    return q0;
+  const double r = 1.25;
+  double x = log(omega / (2 * M_PI * m_att_q_transfreq)) / log(r);
+  if (x <= -1)
+    return q0;
+  if (x < 1)
+    return q0 * pow(r, 0.25 * m_att_q_gamma * SQR(x + 1));
+  return q0 * pow(r, m_att_q_gamma * x);
+}
+
+//-----------------------------------------------------------------------
+// Lawson-Hanson non-negative least squares: minimize |A x - b| subject to
+// x >= 0, for the small dense systems of the attenuation fit. A is m x n,
+// column major, m >= n. Returns 0, or the info code of dgels.
+static int nnls_small(int m, int n, const vector<double> &A,
+                      const vector<double> &b, double *x) {
+  vector<bool> passive(n, false);
+  vector<double> z(n), r(m), sub(m * n), rhs(m);
+  int lwork = 64 * n;
+  vector<double> work(lwork);
+  char trans = 'N';
+  int info = 0, nrhs = 1;
+  double tol = 0;
+  for (int j = 0; j < n; j++) {
+    x[j] = 0;
+    double atb = 0;
+    for (int i = 0; i < m; i++)
+      atb += A[i + j * m] * b[i];
+    tol = max(tol, fabs(atb));
+  }
+  tol *= 1e-12;
+  for (int outer = 0; outer < 3 * n; outer++) {
+    // most positive component of the gradient A^T (b - A x) among the zero set
+    for (int i = 0; i < m; i++) {
+      r[i] = b[i];
+      for (int j = 0; j < n; j++)
+        r[i] -= A[i + j * m] * x[j];
+    }
+    int jmax = -1;
+    double wmax = tol;
+    for (int j = 0; j < n; j++)
+      if (!passive[j]) {
+        double w = 0;
+        for (int i = 0; i < m; i++)
+          w += A[i + j * m] * r[i];
+        if (w > wmax) {
+          wmax = w;
+          jmax = j;
+        }
+      }
+    if (jmax < 0)
+      break;
+    passive[jmax] = true;
+    for (;;) {
+      // unconstrained least squares on the passive columns
+      int p = 0;
+      for (int j = 0; j < n; j++)
+        if (passive[j]) {
+          for (int i = 0; i < m; i++)
+            sub[i + p * m] = A[i + j * m];
+          p++;
+        }
+      for (int i = 0; i < m; i++)
+        rhs[i] = b[i];
+      F77_FUNC(dgels, DGELS)(trans, m, p, nrhs, &sub[0], m, &rhs[0], m,
+                             &work[0], lwork, info);
+      if (info != 0)
+        return info;
+      bool feasible = true;
+      for (int j = 0, k = 0; j < n; j++) {
+        z[j] = passive[j] ? rhs[k++] : 0;
+        if (passive[j] && z[j] <= 0)
+          feasible = false;
+      }
+      if (feasible) {
+        for (int j = 0; j < n; j++)
+          x[j] = z[j];
+        break;
+      }
+      // step from x towards z until the first passive component hits zero
+      double alpha = 1;
+      for (int j = 0; j < n; j++)
+        if (passive[j] && z[j] <= 0)
+          alpha = min(alpha, x[j] / (x[j] - z[j]));
+      for (int j = 0; j < n; j++) {
+        x[j] += alpha * (z[j] - x[j]);
+        if (passive[j] && x[j] <= 0) {
+          x[j] = 0;
+          passive[j] = false;
+        }
+      }
+    }
+  }
+  return 0;
+}
+
+//-----------------------------------------------------------------------
+int EW::fit_sls_weights(float_sw4 q0, const vector<float_sw4> &omc,
+                        const vector<bool> *active, double *weights) const {
+  // Least squares fit of the weights of the n SLS mechanisms such that
+  // 1/Q(omc[q]) = Im(M)/Re(M) at the nc collocation frequencies omc. On
+  // return, weights[0..n-1] holds the weights; weights must have room for nc
+  // values. Returns the info code of dgels.
+  //
+  // Constant Q (gamma=0) is the original unconstrained fit of the absolute
+  // error in 1/Q. With gamma > 0 each row is scaled by the target Q, so the
+  // fit minimizes the relative error in Q, and the weights are constrained to
+  // be >= 0 (non-negative least squares); mechanisms with (*active)[nu] false
+  // get weight 0.
+  int n = m_number_mechanisms;
+  int nc = omc.size();
+  vector<double> a_(n * nc);
+#define a(i, j) a_[i + j * nc]
+  if (m_att_q_gamma > 0) {
+    vector<double> b(nc, 1.0);
+    for (int q = 0; q < nc; q++) {
+      double qw = attenuation_q(q0, omc[q]);
+      for (int nu = 0; nu < n; nu++)
+        a(q, nu) = (active && !(*active)[nu])
+                       ? 0
+                       : (qw * omc[q] * mOmegaVE[nu] + SQR(mOmegaVE[nu])) /
+                             (SQR(mOmegaVE[nu]) + SQR(omc[q]));
+    }
+    return nnls_small(nc, n, a_, b, weights);
+  }
+  int lwork = 3 * n;
+  vector<double> work(lwork);
+  char trans = 'N';
+  int info = 0, nrhs = 1, lda = nc, ldb = nc;
+  for (int q = 0; q < nc; q++) {
+    weights[q] = 1. / q0;
+    for (int nu = 0; nu < n; nu++) {
+      a(q, nu) = (omc[q] * mOmegaVE[nu] + SQR(mOmegaVE[nu]) / q0) /
+                 (SQR(mOmegaVE[nu]) + SQR(omc[q]));
+    }
+  }
+#undef a
+  F77_FUNC(dgels, DGELS)(trans, nc, n, nrhs, &a_[0], lda, weights, ldb,
+                         &work[0], lwork, info);
+  return info;
+}
+
+//-----------------------------------------------------------------------
+double EW::velo_modulus_magnitude(const double *weights) const {
+  // |M(phasefreq)|/M_U of the SLS model with the given weights
+  double rem = 0., imm = 0.;
+  for (int nu = 0; nu < m_number_mechanisms; nu++) {
+    rem += weights[nu] * SQR(mOmegaVE[nu]) /
+           (SQR(mOmegaVE[nu]) + SQR(m_velo_omega));
+    imm += weights[nu] * mOmegaVE[nu] * m_velo_omega /
+           (SQR(mOmegaVE[nu]) + SQR(m_velo_omega));
+  }
+  return sqrt(SQR(1 - rem) + SQR(imm));
+}
+
+//-----------------------------------------------------------------------
+int EW::fit_viscoelastic_weights(float_sw4 qs, float_sw4 qp,
+                                 double kappa_over_mu, bool unrelaxed,
+                                 const vector<float_sw4> &omc, double *beta,
+                                 double *gamma) const {
+  // Weights beta (from qs) and gamma (from qp) of the n SLS mechanisms, see
+  // fit_sls_weights. Returns 0, the info code of dgels, or -1000 if no
+  // mechanism is left.
+  //
+  // With gamma > 0 (the exponent) energy stability needs mu_nu >= 0 and
+  // 3*lambda_nu + 2*mu_nu = 3*kappa_nu - 4*mu_nu >= 0 for every mechanism
+  // (Petersson and Sjogreen, 2012), where mu_nu = mu_0*beta[nu] and
+  // kappa_nu = kappa_0*gamma[nu]. kappa_over_mu is kappa/mu of the material,
+  // of the unrelaxed moduli if unrelaxed is true, else at phasefreq. The two
+  // fits share one set of active mechanisms: a mechanism with weight 0 in
+  // either fit, or with 3*kappa_nu < 4*mu_nu, is dropped from both, and both
+  // are refitted.
+  int n = m_number_mechanisms;
+  int info = fit_sls_weights(qs, omc, NULL, beta);
+  if (info == 0)
+    info = fit_sls_weights(qp, omc, NULL, gamma);
+  if (m_att_q_gamma == 0 || info != 0)
+    return info;
+  vector<bool> active(n, true);
+  for (int it = 0; it <= n; it++) {
+    // kappa_0/mu_0 = (kappa/|M_p(phasefreq)|)/(mu/|M_s(phasefreq)|)
+    double r = kappa_over_mu;
+    if (!unrelaxed)
+      r *= velo_modulus_magnitude(beta) / velo_modulus_magnitude(gamma);
+    bool shrunk = false, any = false;
+    for (int nu = 0; nu < n; nu++) {
+      if (active[nu] && (beta[nu] <= 0 || gamma[nu] <= 0 ||
+                         3 * r * gamma[nu] < 4 * (1 + 1e-6) * beta[nu])) {
+        active[nu] = false;
+        shrunk = true;
+      }
+      any = any || active[nu];
+    }
+    if (!any)
+      return -1000;
+    if (!shrunk)
+      break;
+    info = fit_sls_weights(qs, omc, &active, beta);
+    if (info == 0)
+      info = fit_sls_weights(qp, omc, &active, gamma);
+    if (info != 0)
+      return info;
+  }
+  return 0;
+}
+
+//-----------------------------------------------------------------------
+void EW::report_attenuation_fit(const vector<float_sw4> &omc) {
+  // Print the fitted weights and the largest relative error of the fitted
+  // Q(f) over the band, for the smallest Qs and Qp of the model. Collective:
+  // all ranks must call it.
+  float_sw4 qmin[3] = {1e38, 1e38, 1e38}, qglob[3];
+  for (int g = 0; g < mNumberOfGrids; g++)
+    for (int k = m_kStart[g]; k <= m_kEnd[g]; k++)
+      for (int j = m_jStart[g]; j <= m_jEnd[g]; j++)
+        for (int i = m_iStart[g]; i <= m_iEnd[g]; i++) {
+          qmin[0] = min(qmin[0], mQs[g](i, j, k));
+          qmin[1] = min(qmin[1], mQp[g](i, j, k));
+          qmin[2] = min(qmin[2], mLambda[g](i, j, k) / mMu[g](i, j, k) + 2);
+        }
+  MPI_Allreduce(qmin, qglob, 3, m_mpifloat, MPI_MIN, MPI_COMM_WORLD);
+  if (!proc_zero())
+    return;
+  int n = m_number_mechanisms;
+  printf("*** Q(f) fit, gamma=%g, transfreq=%e [Hz], relaxation freqs [Hz]:",
+         m_att_q_gamma, m_att_q_transfreq);
+  for (int nu = 0; nu < n; nu++)
+    printf(" %.10e", mOmegaVE[nu] / 2 / M_PI);
+  printf("\n");
+  const char *name[2] = {"Qs", "Qp"};
+  vector<double> wts[2] = {vector<double>(omc.size()),
+                           vector<double>(omc.size())};
+  // the smallest kappa/mu of the model constrains the Q(f) fit most
+  if (fit_viscoelastic_weights(qglob[0], qglob[1], qglob[2], false, omc,
+                               &wts[0][0], &wts[1][0]) != 0) {
+    printf("    min Qs=%g, min Qp=%g: the fit failed\n\n", qglob[0], qglob[1]);
+    return;
+  }
+  for (int m = 0; m < 2; m++) {
+    const vector<double> &w = wts[m];
+    // relative error of the SLS model's Q against the target over the band
+    const int nf = 201;
+    double maxerr = 0;
+    for (int f = 0; f < nf; f++) {
+      double om = m_min_omega * pow(m_max_omega / m_min_omega, f / (nf - 1.0));
+      double re = 1, im = 0;
+      for (int nu = 0; nu < n; nu++) {
+        re -= w[nu] * SQR(mOmegaVE[nu]) / (SQR(mOmegaVE[nu]) + SQR(om));
+        im += w[nu] * mOmegaVE[nu] * om / (SQR(mOmegaVE[nu]) + SQR(om));
+      }
+      maxerr = max(maxerr, fabs(re / im / attenuation_q(qglob[m], om) - 1));
+    }
+    printf("    min %s=%g: max |Q/Q_target - 1| = %.4e over [%e, %e] Hz, "
+           "weights:",
+           name[m], qglob[m], maxerr, m_min_omega / 2 / M_PI,
+           m_max_omega / 2 / M_PI);
+    for (int nu = 0; nu < n; nu++)
+      printf(" %.10e", w[nu]);
+    printf("\n");
+  }
+  printf("\n");
 }
 
 //-----------------------------------------------------------------------
@@ -9318,6 +9611,8 @@ void EW::setup_viscoelastic() {
         printf("omc[%i]=%e ", k, omc[k]);
       printf("\n\n");
     }
+    if (m_att_q_gamma > 0 || mVerbose >= 1)
+      report_attenuation_fit(omc);
 
 // setup least squares problem (matrix and rhs depends on Qs & Qp)
 
@@ -9325,46 +9620,37 @@ void EW::setup_viscoelastic() {
 //       float_sw4 q0=80.0, qs, qp, mu_tmp, lambda_tmp, kappa_tmp, mu_0,
 //       lambda_0, kappa_0, imm, rem, mmag, bsum;
 
-// use base 0 indexing of matrix
-#define a(i, j) a_[i + j * nc]
-
     // loop over all grid points in all grids
     for (g = 0; g < mNumberOfGrids; g++)
 #pragma omp parallel for
       for (int k = m_kStart[g]; k <= m_kEnd[g]; k++)
         for (int j = m_jStart[g]; j <= m_jEnd[g]; j++)
           for (int i = m_iStart[g]; i <= m_iEnd[g]; i++) {
-            double *a_ = new double[n * nc];
             double *beta = new double[nc];
             double *gamma = new double[nc];
-            int lwork = 3 * n;
-            double *work = new double[lwork];
-            char trans = 'N';
-            int info = 0, nrhs = 1, lda = nc, ldb = nc;
+            int info = 0;
 
             float_sw4 mu_tmp = mMu[g](i, j, k);
             float_sw4 lambda_tmp = mLambda[g](i, j, k);
             float_sw4 kappa_tmp = lambda_tmp + 2 * mu_tmp;
             float_sw4 qs = mQs[g](i, j, k);
             float_sw4 qp = mQp[g](i, j, k);
+            double kappa_over_mu = kappa_tmp / mu_tmp;
 
             //
             // qs gives beta coefficients
             //
-            for (int q = 0; q < nc; q++) {
-              beta[q] = 1. / qs;
-              for (int nu = 0; nu < n; nu++) {
-                a(q, nu) = (omc[q] * mOmegaVE[nu] + SQR(mOmegaVE[nu]) / qs) /
-                           (SQR(mOmegaVE[nu]) + SQR(omc[q]));
-              }
-            }
             // solve the system in least squares sense
-            F77_FUNC(dgels, DGELS)(trans, nc, n, nrhs, a_, lda, beta, ldb, work,
-                                   lwork, info);
+            info = fit_viscoelastic_weights(qs, qp, kappa_over_mu, false, omc,
+                                            beta, gamma);
             if (info != 0) {
-              printf("setup_viscoelastic:: solving for qs=%e, processor=%i, "
-                     "dgels returned error code = %i\n",
-                     qs, m_myRank, info);
+              printf("setup_viscoelastic:: solving for qs=%e, qp=%e, "
+                     "processor=%i, fit returned error code = %i%s\n",
+                     qs, qp, m_myRank, info,
+                     info == -1000 ? " (no mechanism has 3*lambda_nu + "
+                                     "2*mu_nu >= 0 with this gamma)"
+                                   : "");
+              fflush(stdout);
               MPI_Abort(MPI_COMM_WORLD, 1);
             }
             // check that sum(beta) < 1
@@ -9375,10 +9661,17 @@ void EW::setup_viscoelastic() {
               printf("setup_viscoelastic:: sum(beta)=%e >= 1 for g=%i, i=%i, "
                      "j=%i, k=%i\n",
                      bsum, g, i, j, k);
+              if (m_att_q_gamma > 0)
+                printf("  Q(f) fit with gamma=%g, transfreq=%e [Hz]: Q0=%e is "
+                       "too small for this fit\n",
+                       m_att_q_gamma, m_att_q_transfreq, qs);
+              fflush(stdout);
               MPI_Abort(MPI_COMM_WORLD, 1);
             }
 
-            // calculate unrelaxed mu_0
+            // calculate unrelaxed mu_0 from |M(phasefreq)| of the fitted
+            // model, so with gamma > 0 the phase velocity is exact for
+            // Q(phasefreq), not for Q0
             float_sw4 rem = 0., imm = 0.;
             for (int nu = 0; nu < n; nu++) {
               rem += beta[nu] * SQR(mOmegaVE[nu]) /
@@ -9401,23 +9694,7 @@ void EW::setup_viscoelastic() {
             //
             // qp gives gamma coefficients
             //
-            for (int q = 0; q < nc; q++) {
-              gamma[q] = 1. / qp;
-              for (int nu = 0; nu < n; nu++) {
-                a(q, nu) = (omc[q] * mOmegaVE[nu] + SQR(mOmegaVE[nu]) / qp) /
-                           (SQR(mOmegaVE[nu]) + SQR(omc[q]));
-              }
-            }
-
-            // solve the system in least squares sense
-            F77_FUNC(dgels, DGELS)(trans, nc, n, nrhs, a_, lda, gamma, ldb,
-                                   work, lwork, info);
-            if (info != 0) {
-              printf("setup_viscoelastic:: solving for qp=%e, processor=%i, "
-                     "dgels returned error code = %i\n",
-                     qp, m_myRank, info);
-              MPI_Abort(MPI_COMM_WORLD, 1);
-            }
+            // (the gamma coefficients were fitted together with beta)
             // check that sum(gamma) < 1
             bsum = 0.;
             for (int nu = 0; nu < n; nu++)
@@ -9426,6 +9703,11 @@ void EW::setup_viscoelastic() {
               printf("setup_viscoelastic:: sum(gamma)=%e >= 1 for g=%i, i=%i, "
                      "j=%i, k=%i\n",
                      bsum, g, i, j, k);
+              if (m_att_q_gamma > 0)
+                printf("  Q(f) fit with gamma=%g, transfreq=%e [Hz]: Q0=%e is "
+                       "too small for this fit\n",
+                       m_att_q_gamma, m_att_q_transfreq, qp);
+              fflush(stdout);
               MPI_Abort(MPI_COMM_WORLD, 1);
             }
 
@@ -9447,6 +9729,24 @@ void EW::setup_viscoelastic() {
               kappa_tmp = kappa_0 * gamma[nu];
               mLambdaVE[g][nu](i, j, k) = kappa_tmp - 2 * mMuVE[g][nu](i, j, k);
             }
+            // Q(f) fits: energy stability needs mu_nu >= 0 and
+            // 3*lambda_nu + 2*mu_nu = 3*kappa_nu - 4*mu_nu >= 0 for every
+            // mechanism (Petersson and Sjogreen, 2012)
+            for (int nu = 0; nu < n && m_att_q_gamma > 0; nu++) {
+              float_sw4 munu = mMuVE[g][nu](i, j, k);
+              float_sw4 kappanu = mLambdaVE[g][nu](i, j, k) + 2 * munu;
+              if (munu < 0 || 3 * kappanu - 4 * munu < 0) {
+                printf("setup_viscoelastic:: Q(f) fit with gamma=%g, "
+                       "transfreq=%e [Hz] gives mechanism %i mu_nu=%e, "
+                       "3*lambda_nu+2*mu_nu=%e < 0 for qs=%e, qp=%e, "
+                       "cp/cs=%e at g=%i, i=%i, j=%i, k=%i\n",
+                       m_att_q_gamma, m_att_q_transfreq, nu, munu,
+                       3 * kappanu - 4 * munu, qs, qp, sqrt(kappa_0 / mu_0), g,
+                       i, j, k);
+                fflush(stdout);
+                MPI_Abort(MPI_COMM_WORLD, 1);
+              }
+            }
             // save the unrelaxed value
             mLambda[g](i, j, k) = kappa_0 - 2 * mu_0;
             //            if( g==1 && k==m_kEnd[g] && m_myRank == 0 )
@@ -9457,13 +9757,10 @@ void EW::setup_viscoelastic() {
             //     for (q=0; q<n; q++)
             //       printf("beta[%i]=%e ", q, b[q]);
             //     printf("\n");
-            delete[] a_;
             delete[] beta;
             delete[] gamma;
-            delete[] work;
 
           } // end for g,k,j,i
-#undef a
   }
 }
 
@@ -9484,8 +9781,6 @@ void EW::reverse_setup_viscoelastic() {
     } else
       omc[0] = mOmegaVE[0];
 
-// use base 0 indexing of matrix
-#define a(i, j) a_[i + j * nc]
     for (int g = 0; g < mNumberOfGrids; g++)
 #pragma omp parallel for
       for (int k = m_kStart[g]; k <= m_kEnd[g]; k++)
@@ -9493,13 +9788,9 @@ void EW::reverse_setup_viscoelastic() {
           for (int i = m_iStart[g]; i <= m_iEnd[g]; i++) {
 
             float_sw4 mu, lambda;
-            double *a_ = new double[n * nc];
             double *beta = new double[nc];
             double *gamma = new double[nc];
-            int lwork = 3 * n;
-            double *work = new double[lwork];
-            char trans = 'N';
-            int info = 0, nrhs = 1, lda = nc, ldb = nc;
+            int info = 0;
 
             float_sw4 mu_tmp = mMu[g](i, j, k);
             float_sw4 lambda_tmp = mLambda[g](i, j, k);
@@ -9509,20 +9800,18 @@ void EW::reverse_setup_viscoelastic() {
             //
             // qs gives beta coefficients
             //
-            for (int q = 0; q < nc; q++) {
-              beta[q] = 1. / qs;
-              for (int nu = 0; nu < n; nu++) {
-                a(q, nu) = (omc[q] * mOmegaVE[nu] + SQR(mOmegaVE[nu]) / qs) /
-                           (SQR(mOmegaVE[nu]) + SQR(omc[q]));
-              }
-            }
             // solve the system in least squares sense
-            F77_FUNC(dgels, DGELS)(trans, nc, n, nrhs, a_, lda, beta, ldb, work,
-                                   lwork, info);
+            info = fit_viscoelastic_weights(qs, qp,
+                                            (lambda_tmp + 2 * mu_tmp) / mu_tmp,
+                                            true, omc, beta, gamma);
             if (info != 0) {
               printf("reverse_setup_viscoelastic:: solving for qs=%e, "
-                     "processor=%i, dgels returned error code = %i\n",
-                     qs, m_myRank, info);
+                     "qp=%e, processor=%i, fit returned error code = %i%s\n",
+                     qs, qp, m_myRank, info,
+                     info == -1000 ? " (no mechanism has 3*lambda_nu + "
+                                     "2*mu_nu >= 0 with this gamma)"
+                                   : "");
+              fflush(stdout);
               MPI_Abort(MPI_COMM_WORLD, 1);
             }
             // check that sum(beta) < 1
@@ -9533,6 +9822,11 @@ void EW::reverse_setup_viscoelastic() {
               printf("reverse_setup_viscoelastic:: sum(beta)=%e >= 1 for g=%i, "
                      "i=%i, j=%i, k=%i\n",
                      bsum, g, i, j, k);
+              if (m_att_q_gamma > 0)
+                printf("  Q(f) fit with gamma=%g, transfreq=%e [Hz]: Q0=%e is "
+                       "too small for this fit\n",
+                       m_att_q_gamma, m_att_q_transfreq, qs);
+              fflush(stdout);
               MPI_Abort(MPI_COMM_WORLD, 1);
             }
 
@@ -9561,23 +9855,7 @@ void EW::reverse_setup_viscoelastic() {
             //
             // qp gives gamma coefficients
             //
-            for (int q = 0; q < nc; q++) {
-              gamma[q] = 1. / qp;
-              for (int nu = 0; nu < n; nu++) {
-                a(q, nu) = (omc[q] * mOmegaVE[nu] + SQR(mOmegaVE[nu]) / qp) /
-                           (SQR(mOmegaVE[nu]) + SQR(omc[q]));
-              }
-            }
-
-            // solve the system in least squares sense
-            F77_FUNC(dgels, DGELS)(trans, nc, n, nrhs, a_, lda, gamma, ldb,
-                                   work, lwork, info);
-            if (info != 0) {
-              printf("reverse_setup_viscoelastic:: solving for qp=%e, "
-                     "processor=%i, dgels returned error code = %i\n",
-                     qp, m_myRank, info);
-              MPI_Abort(MPI_COMM_WORLD, 1);
-            }
+            // (the gamma coefficients were fitted together with beta)
             // check that sum(gamma) < 1
             bsum = 0.;
             for (int nu = 0; nu < n; nu++)
@@ -9586,6 +9864,11 @@ void EW::reverse_setup_viscoelastic() {
               printf("reverse_setup_viscoelastic:: sum(gamma)=%e >= 1 for "
                      "g=%i, i=%i, j=%i, k=%i\n",
                      bsum, g, i, j, k);
+              if (m_att_q_gamma > 0)
+                printf("  Q(f) fit with gamma=%g, transfreq=%e [Hz]: Q0=%e is "
+                       "too small for this fit\n",
+                       m_att_q_gamma, m_att_q_transfreq, qp);
+              fflush(stdout);
               MPI_Abort(MPI_COMM_WORLD, 1);
             }
 
@@ -9619,13 +9902,10 @@ void EW::reverse_setup_viscoelastic() {
             /*     printf("ERROR, lambda < 0, %f\n", mLambda[g](i,j,k) ); */
             /* } */
 
-            delete[] a_;
             delete[] beta;
             delete[] gamma;
-            delete[] work;
 
           } // end for g,k,j,i
-#undef a
   }
 }
 
