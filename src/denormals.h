@@ -149,10 +149,10 @@ static inline void sw4_denormals_report( const Sw4Denormals& s, std::ostream& os
    }
    os << ", OpenMP threads with FTZ|DAZ: " << nset << " of " << nthreads;
 #endif
-   os << std::endl;
+   os << "\n";
 #else
    os << "FTZ/DAZ: unavailable on this architecture (no x86 MXCSR; " << s.why
-      << " has no effect)" << std::endl;
+      << " has no effect)\n";
 #endif
 }
 
