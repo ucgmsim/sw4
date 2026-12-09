@@ -9626,8 +9626,8 @@ void EW::setup_viscoelastic() {
       for (int k = m_kStart[g]; k <= m_kEnd[g]; k++)
         for (int j = m_jStart[g]; j <= m_jEnd[g]; j++)
           for (int i = m_iStart[g]; i <= m_iEnd[g]; i++) {
-            double *beta = new double[nc]();
-            double *gamma = new double[nc]();
+            vector<double> beta(nc);
+            vector<double> gamma(nc);
             int info = 0;
 
             float_sw4 mu_tmp = mMu[g](i, j, k);
@@ -9642,7 +9642,7 @@ void EW::setup_viscoelastic() {
             //
             // solve the system in least squares sense
             info = fit_viscoelastic_weights(qs, qp, kappa_over_mu, false, omc,
-                                            beta, gamma);
+                                            beta.data(), gamma.data());
             if (info != 0) {
               printf("setup_viscoelastic:: solving for qs=%e, qp=%e, "
                      "processor=%i, fit returned error code = %i%s\n",
@@ -9757,8 +9757,6 @@ void EW::setup_viscoelastic() {
             //     for (q=0; q<n; q++)
             //       printf("beta[%i]=%e ", q, b[q]);
             //     printf("\n");
-            delete[] beta;
-            delete[] gamma;
 
           } // end for g,k,j,i
   }
@@ -9788,8 +9786,8 @@ void EW::reverse_setup_viscoelastic() {
           for (int i = m_iStart[g]; i <= m_iEnd[g]; i++) {
 
             float_sw4 mu, lambda;
-            double *beta = new double[nc]();
-            double *gamma = new double[nc]();
+            vector<double> beta(nc);
+            vector<double> gamma(nc);
             int info = 0;
 
             float_sw4 mu_tmp = mMu[g](i, j, k);
@@ -9803,7 +9801,8 @@ void EW::reverse_setup_viscoelastic() {
             // solve the system in least squares sense
             info = fit_viscoelastic_weights(qs, qp,
                                             (lambda_tmp + 2 * mu_tmp) / mu_tmp,
-                                            true, omc, beta, gamma);
+                                            true, omc, beta.data(),
+                                            gamma.data());
             if (info != 0) {
               printf("reverse_setup_viscoelastic:: solving for qs=%e, "
                      "qp=%e, processor=%i, fit returned error code = %i%s\n",
@@ -9902,8 +9901,6 @@ void EW::reverse_setup_viscoelastic() {
             /*     printf("ERROR, lambda < 0, %f\n", mLambda[g](i,j,k) ); */
             /* } */
 
-            delete[] beta;
-            delete[] gamma;
 
           } // end for g,k,j,i
   }
