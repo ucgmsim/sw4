@@ -1,4 +1,4 @@
-description = "EN-08: the Q(f) fit (attenuation gamma=, transfreq=) over gamma x nmech x Q0, after Petersson and Sjogreen (2012) Fig. 2. A one-step run of a homogeneous block with Qs=Q0, Qp=2 Q0, cp/cs=1.8, band 0.05-5 Hz, transfreq=1 Hz; the check evaluates Q(f) of the fitted SLS model from the printed weights and compares it with the target. Measured max |Q/Q_target - 1| over Q0 = 15, 20, 50, 200 and Qs, Qp: gamma=0: n3 5.4%, n4 3.7%, n6 2.5%, n8 1.2%; gamma=0.3: n3 12.3%, n4 3.3%, n6 2.4%, n8 2.2%; gamma=0.6: n3 16.5%, n4 6.2%, n6 3.7%, n8 4.5%; gamma=0.8: n3 18.1%, n4 14.8%, n6 6.7%, n8 6.6%. For gamma >= 0.6 the error is set by the rounded corner at transfreq. With cp/cs=1.5 < sqrt(8/3) no mechanism has 3 lambda_nu + 2 mu_nu >= 0 and SW4 stops."
+description = "EN-08: the minimax Q(f) fit (attenuation gamma=, transfreq=) over gamma x nmech x Q0, after Petersson and Sjogreen (2012) Fig. 2. A one-step run of a homogeneous block with Qs=Q0, Qp=2 Q0, cp/cs=1.8, band 0.05-5 Hz, transfreq=1 Hz; the check evaluates Q(f) of the fitted SLS model from the printed relaxation frequencies and weights and compares it with the target. Measured max |Q/Q_target - 1| over Q0 = 15, 20, 50, 200 and Qs, Qp (gamma=0 is the unchanged constant-Q collocation fit): gamma=0: n3 5.4%, n4 3.7%, n6 2.5%, n8 1.2%; gamma=0.3: n3 3.6%, n4 1.0%, n6 1.0%, n8 0.9%; gamma=0.6: n3 4.0%, n4 2.6%, n6 2.5%, n8 2.4%; gamma=0.8: n3 4.4%, n4 4.2%, n6 4.1%, n8 4.2% (the NNLS collocation fit it replaced: 12-18% with n3, 2-15% with n4-n8). With n >= 4 the rounded corner at transfreq sets the error. The band50 runs are the reference fits over 0.1-5 Hz with 3 mechanisms: 1.46% (gamma=0.3) and 2.31% (gamma=0.6), against 3.8% and 6.0% for NNLS. With cp/cs=1.5 < sqrt(8/3) the Qp fit is refitted under the energy-stability bound 3 lambda_nu + 2 mu_nu >= 0, which caps Qp near 3/4 (cp/cs)^2 Qs, and SW4 warns."
 labels = ["atten"]
 input = "atten-qf-fit.in"
 ranks = 1
@@ -6,6 +6,7 @@ ranks = 1
 [params]
 transfreq = 1.0
 vp = 1800
+bandwidth = 100
 
 [[run]]
 name = "g0-n3-q15"
@@ -266,8 +267,16 @@ params = { gamma = 0.8, nmech = 8, q0 = 200, qp = 400 }
 [[run]]
 name = "cpcs-1.5"
 params = { gamma = 0.3, nmech = 6, q0 = 20, qp = 40, vp = 1500 }
-expect = "failure"
-stdout_regex = "no mechanism has 3\\*lambda_nu \\+ 2\\*mu_nu >= 0"
+stdout_regex = "WARNING: energy stability limits the Qp fit at 15625 grid points"
+
+# the reference minimax fits: 3 mechanisms over 0.1-5 Hz (bandwidth 50)
+[[run]]
+name = "band50-g0.3-n3-q50"
+params = { gamma = 0.3, nmech = 3, q0 = 50, qp = 100, bandwidth = 50 }
+
+[[run]]
+name = "band50-g0.6-n3-q50"
+params = { gamma = 0.6, nmech = 3, q0 = 50, qp = 100, bandwidth = 50 }
 
 [[check]]
 name = "g0-n3"
@@ -297,70 +306,82 @@ tol = 0.02
 name = "g0.3-n3"
 kind = "q_fit"
 runs = ["g0.3-n3-q15", "g0.3-n3-q20", "g0.3-n3-q50", "g0.3-n3-q200"]
-tol = 0.145
+tol = 0.04
 
 [[check]]
 name = "g0.3-n4"
 kind = "q_fit"
 runs = ["g0.3-n4-q15", "g0.3-n4-q20", "g0.3-n4-q50", "g0.3-n4-q200"]
-tol = 0.045
+tol = 0.012
 
 [[check]]
 name = "g0.3-n6"
 kind = "q_fit"
 runs = ["g0.3-n6-q15", "g0.3-n6-q20", "g0.3-n6-q50", "g0.3-n6-q200"]
-tol = 0.035
+tol = 0.012
 
 [[check]]
 name = "g0.3-n8"
 kind = "q_fit"
 runs = ["g0.3-n8-q15", "g0.3-n8-q20", "g0.3-n8-q50", "g0.3-n8-q200"]
-tol = 0.03
+tol = 0.012
 
 [[check]]
 name = "g0.6-n3"
 kind = "q_fit"
 runs = ["g0.6-n3-q15", "g0.6-n3-q20", "g0.6-n3-q50", "g0.6-n3-q200"]
-tol = 0.19
+tol = 0.045
 
 [[check]]
 name = "g0.6-n4"
 kind = "q_fit"
 runs = ["g0.6-n4-q15", "g0.6-n4-q20", "g0.6-n4-q50", "g0.6-n4-q200"]
-tol = 0.075
+tol = 0.03
 
 [[check]]
 name = "g0.6-n6"
 kind = "q_fit"
 runs = ["g0.6-n6-q15", "g0.6-n6-q20", "g0.6-n6-q50", "g0.6-n6-q200"]
-tol = 0.05
+tol = 0.03
 
 [[check]]
 name = "g0.6-n8"
 kind = "q_fit"
 runs = ["g0.6-n8-q15", "g0.6-n8-q20", "g0.6-n8-q50", "g0.6-n8-q200"]
-tol = 0.055
+tol = 0.03
 
 [[check]]
 name = "g0.8-n3"
 kind = "q_fit"
 runs = ["g0.8-n3-q15", "g0.8-n3-q20", "g0.8-n3-q50", "g0.8-n3-q200"]
-tol = 0.205
+tol = 0.048
 
 [[check]]
 name = "g0.8-n4"
 kind = "q_fit"
 runs = ["g0.8-n4-q15", "g0.8-n4-q20", "g0.8-n4-q50", "g0.8-n4-q200"]
-tol = 0.17
+tol = 0.047
 
 [[check]]
 name = "g0.8-n6"
 kind = "q_fit"
 runs = ["g0.8-n6-q15", "g0.8-n6-q20", "g0.8-n6-q50", "g0.8-n6-q200"]
-tol = 0.08
+tol = 0.046
 
 [[check]]
 name = "g0.8-n8"
 kind = "q_fit"
 runs = ["g0.8-n8-q15", "g0.8-n8-q20", "g0.8-n8-q50", "g0.8-n8-q200"]
-tol = 0.08
+tol = 0.046
+
+[[check]]
+name = "band50-g0.3-n3"
+kind = "q_fit"
+runs = ["band50-g0.3-n3-q50"]
+tol = 0.016
+
+[[check]]
+name = "band50-g0.6-n3"
+kind = "q_fit"
+runs = ["band50-g0.6-n3-q50"]
+tol = 0.025

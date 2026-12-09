@@ -33,6 +33,7 @@
 #include "mpi.h"
 
 #include "EW.h"
+#include "AttenuationMinimax.h"
 #include "sw4timer.h"
 #include <unordered_map>
 #include "GridGenerator.h"
@@ -9293,9 +9294,10 @@ void EW::setup_attenuation_relaxation(float_sw4 minvsoh) {
                "[Hz]: Q follows the power law over the whole fitted band and "
                "its constant part is not modelled\n\n",
                m_att_q_transfreq, fmin);
-      if (m_number_mechanisms < 4)
+      if (m_number_mechanisms < 3)
         printf("WARNING: %i attenuation mechanism(s) can not follow a Q(f) "
-               "power law closely, use nmech >= 4 (5-8 recommended)\n\n",
+               "power law closely, use nmech >= 3 (4-8 for a band of two "
+               "decades)\n\n",
                m_number_mechanisms);
     }
   }
@@ -9309,6 +9311,9 @@ void EW::setup_attenuation_relaxation(float_sw4 minvsoh) {
     for (int k = 1; k <= n - 2; k++)
       mOmegaVE[k] = m_min_omega * pow(r, k);
   }
+  // Q(f): replace the geometric spacing by the minimax placement
+  if (m_att_q_gamma > 0 && n > 0 && !m_twilight_forcing)
+    place_attenuation_frequencies();
 }
 
 //-----------------------------------------------------------------------
@@ -9331,120 +9336,17 @@ float_sw4 EW::attenuation_q(float_sw4 q0, float_sw4 omega) const {
 }
 
 //-----------------------------------------------------------------------
-// Lawson-Hanson non-negative least squares: minimize |A x - b| subject to
-// x >= 0, for the small dense systems of the attenuation fit. A is m x n,
-// column major, m >= n. Returns 0, or the info code of dgels.
-static int nnls_small(int m, int n, const vector<double> &A,
-                      const vector<double> &b, double *x) {
-  vector<bool> passive(n, false);
-  vector<double> z(n), r(m), sub(m * n), rhs(m);
-  int lwork = 64 * n;
-  vector<double> work(lwork);
-  char trans = 'N';
-  int info = 0, nrhs = 1;
-  double tol = 0;
-  for (int j = 0; j < n; j++) {
-    x[j] = 0;
-    double atb = 0;
-    for (int i = 0; i < m; i++)
-      atb += A[i + j * m] * b[i];
-    tol = max(tol, fabs(atb));
-  }
-  tol *= 1e-12;
-  for (int outer = 0; outer < 3 * n; outer++) {
-    // most positive component of the gradient A^T (b - A x) among the zero set
-    for (int i = 0; i < m; i++) {
-      r[i] = b[i];
-      for (int j = 0; j < n; j++)
-        r[i] -= A[i + j * m] * x[j];
-    }
-    int jmax = -1;
-    double wmax = tol;
-    for (int j = 0; j < n; j++)
-      if (!passive[j]) {
-        double w = 0;
-        for (int i = 0; i < m; i++)
-          w += A[i + j * m] * r[i];
-        if (w > wmax) {
-          wmax = w;
-          jmax = j;
-        }
-      }
-    if (jmax < 0)
-      break;
-    passive[jmax] = true;
-    for (;;) {
-      // unconstrained least squares on the passive columns
-      int p = 0;
-      for (int j = 0; j < n; j++)
-        if (passive[j]) {
-          for (int i = 0; i < m; i++)
-            sub[i + p * m] = A[i + j * m];
-          p++;
-        }
-      for (int i = 0; i < m; i++)
-        rhs[i] = b[i];
-      F77_FUNC(dgels, DGELS)(trans, m, p, nrhs, &sub[0], m, &rhs[0], m,
-                             &work[0], lwork, info);
-      if (info != 0)
-        return info;
-      bool feasible = true;
-      for (int j = 0, k = 0; j < n; j++) {
-        z[j] = passive[j] ? rhs[k++] : 0;
-        if (passive[j] && z[j] <= 0)
-          feasible = false;
-      }
-      if (feasible) {
-        for (int j = 0; j < n; j++)
-          x[j] = z[j];
-        break;
-      }
-      // step from x towards z until the first passive component hits zero
-      double alpha = 1;
-      for (int j = 0; j < n; j++)
-        if (passive[j] && z[j] <= 0)
-          alpha = min(alpha, x[j] / (x[j] - z[j]));
-      for (int j = 0; j < n; j++) {
-        x[j] += alpha * (z[j] - x[j]);
-        if (passive[j] && x[j] <= 0) {
-          x[j] = 0;
-          passive[j] = false;
-        }
-      }
-    }
-  }
-  return 0;
-}
-
-//-----------------------------------------------------------------------
 int EW::fit_sls_weights(float_sw4 q0, const vector<float_sw4> &omc,
-                        const vector<bool> *active, double *weights) const {
-  // Least squares fit of the weights of the n SLS mechanisms such that
-  // 1/Q(omc[q]) = Im(M)/Re(M) at the nc collocation frequencies omc. On
-  // return, weights[0..n-1] holds the weights; weights must have room for nc
-  // values. Returns the info code of dgels.
-  //
-  // Constant Q (gamma=0) is the original unconstrained fit of the absolute
-  // error in 1/Q. With gamma > 0 each row is scaled by the target Q, so the
-  // fit minimizes the relative error in Q, and the weights are constrained to
-  // be >= 0 (non-negative least squares); mechanisms with (*active)[nu] false
-  // get weight 0.
+                        double *weights) const {
+  // Constant Q (gamma=0): least squares fit of the weights of the n SLS
+  // mechanisms such that 1/Q(omc[q]) = Im(M)/Re(M) at the nc collocation
+  // frequencies omc (the original SW4 fit). On return, weights[0..n-1] holds
+  // the weights; weights must have room for nc values. Returns the info code
+  // of dgels. Q(f) fits (gamma > 0) use fit_qf_weights instead.
   int n = m_number_mechanisms;
   int nc = omc.size();
   vector<double> a_(n * nc);
 #define a(i, j) a_[(i) + (j) * nc]
-  if (m_att_q_gamma > 0) {
-    vector<double> b(nc, 1.0);
-    for (int q = 0; q < nc; q++) {
-      double qw = attenuation_q(q0, omc[q]);
-      for (int nu = 0; nu < n; nu++)
-        a(q, nu) = (active && !(*active)[nu])
-                       ? 0
-                       : (qw * omc[q] * mOmegaVE[nu] + SQR(mOmegaVE[nu])) /
-                             (SQR(mOmegaVE[nu]) + SQR(omc[q]));
-    }
-    return nnls_small(nc, n, a_, b, weights);
-  }
   int lwork = 3 * n;
   vector<double> work(lwork);
   char trans = 'N';
@@ -9476,54 +9378,229 @@ double EW::velo_modulus_magnitude(const double *weights) const {
 }
 
 //-----------------------------------------------------------------------
+void EW::place_attenuation_frequencies() {
+  // Q(f) fits (gamma > 0): place the relaxation frequencies mOmegaVE of the n
+  // mechanisms, together with the weights, to minimise the largest relative
+  // error max |Q/Q_target - 1| of the fitted Q(f) over the band [m_min_omega,
+  // m_max_omega], with the frequencies in [m_min_omega/2, m_max_omega]. The
+  // target is the smallest Qs of the model; the relative error hardly depends
+  // on Q0, so the Qp fits and other Q values share the frequencies. Rank 0
+  // optimises (AttenuationMinimax::place, deterministic) and broadcasts.
+  // Collective: all ranks must call it.
+  int n = m_number_mechanisms;
+  const int nk = 200;
+  m_att_fit_om.resize(nk);
+  for (int k = 0; k < nk; k++)
+    m_att_fit_om[k] =
+        m_min_omega * pow(m_max_omega / m_min_omega, k / (nk - 1.0));
+  m_att_minimax = std::make_shared<AttenuationMinimax>(m_att_fit_om);
+  m_att_cache_q.clear();
+  m_att_cache_w.clear();
+  m_att_stable_cache.clear();
+
+  float_sw4 qmin = 1e38, qglob;
+  for (int g = 0; g < mNumberOfGrids; g++)
+    for (int k = m_kStart[g]; k <= m_kEnd[g]; k++)
+      for (int j = m_jStart[g]; j <= m_jEnd[g]; j++)
+        for (int i = m_iStart[g]; i <= m_iEnd[g]; i++)
+          qmin = min(qmin, mQs[g](i, j, k));
+  MPI_Allreduce(&qmin, &qglob, 1, m_mpifloat, MPI_MIN, MPI_COMM_WORLD);
+
+  vector<double> om(n);
+  for (int nu = 0; nu < n; nu++) om[nu] = mOmegaVE[nu];
+  double info[3] = {0, 0, 0};  // E, number of weight fits, seconds
+  if (proc_zero()) {
+    vector<double> qt(nk);
+    for (int k = 0; k < nk; k++)
+      qt[k] = attenuation_q(qglob, m_att_fit_om[k]);
+    double t0 = MPI_Wtime();
+    int nevals = 0;
+    info[0] = m_att_minimax->place(om, m_min_omega / 2, m_max_omega,
+                                   qt.data(), nevals);
+    info[1] = nevals;
+    info[2] = MPI_Wtime() - t0;
+  }
+  MPI_Bcast(om.data(), n, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+  MPI_Bcast(info, 3, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+  for (int nu = 0; nu < n; nu++) mOmegaVE[nu] = om[nu];
+  if (proc_zero()) {
+    printf("*** Q(f) fit: minimax relaxation frequencies [Hz]:");
+    for (int nu = 0; nu < n; nu++) printf(" %e", om[nu] / 2 / M_PI);
+    printf("\n      max |Q/Q_target - 1| = %.4e for Qs=%g, %d weight fits "
+           "in %.2f s\n\n",
+           info[0], qglob, (int)info[1], info[2]);
+  }
+}
+
+//-----------------------------------------------------------------------
+int EW::fit_qf_weights(float_sw4 q0, const double *lower,
+                       double *weights) const {
+  // Q(f) fits (gamma > 0): the weights[0..n-1] >= lower (>= 0 if lower is
+  // NULL) of the n SLS mechanisms at the relaxation frequencies mOmegaVE that
+  // minimise the largest relative error max |Q/Q_target - 1| over the band,
+  // with Q_target = attenuation_q(q0, .); see AttenuationMinimax::weights.
+  // Unconstrained fits are taken from the cache of build_qf_weight_cache when
+  // q0 is in it. Returns 0, or -1001 if the LP solver failed. Thread safe.
+  int n = m_number_mechanisms;
+  if (!lower) {
+    auto it = std::lower_bound(m_att_cache_q.begin(), m_att_cache_q.end(),
+                               (double)q0);
+    if (it != m_att_cache_q.end() && *it == (double)q0) {
+      size_t m = it - m_att_cache_q.begin();
+      for (int nu = 0; nu < n; nu++) weights[nu] = m_att_cache_w[m * n + nu];
+      return 0;
+    }
+  }
+  int nk = m_att_fit_om.size();
+  vector<double> qt(nk), om(n);
+  for (int k = 0; k < nk; k++) qt[k] = attenuation_q(q0, m_att_fit_om[k]);
+  for (int nu = 0; nu < n; nu++) om[nu] = mOmegaVE[nu];
+  double e;
+#pragma omp critical(sw4_att_minimax)
+  e = m_att_minimax->weights(om, qt.data(), lower, weights);
+  return e < 0 ? -1001 : 0;
+}
+
+//-----------------------------------------------------------------------
+void EW::build_qf_weight_cache() {
+  // Q(f) fits (gamma > 0): fit the weights once for each distinct Qs and Qp
+  // value of this rank; fit_qf_weights then looks them up. Collective.
+  int n = m_number_mechanisms;
+  vector<double> q;
+  for (int g = 0; g < mNumberOfGrids; g++)
+    for (int k = m_kStart[g]; k <= m_kEnd[g]; k++)
+      for (int j = m_jStart[g]; j <= m_jEnd[g]; j++)
+        for (int i = m_iStart[g]; i <= m_iEnd[g]; i++) {
+          q.push_back(mQs[g](i, j, k));
+          q.push_back(mQp[g](i, j, k));
+        }
+  std::sort(q.begin(), q.end());
+  q.erase(std::unique(q.begin(), q.end()), q.end());
+  double t0 = MPI_Wtime();
+  m_att_cache_q.clear();
+  vector<double> w(n * q.size()), om(n);
+  for (int nu = 0; nu < n; nu++) om[nu] = mOmegaVE[nu];
+  const int nk = m_att_fit_om.size();
+  long failed = -1;
+  // each thread has its own fitter; every fit starts cold, so the weights do
+  // not depend on the thread count or the schedule
+#pragma omp parallel
+  {
+    AttenuationMinimax fit(m_att_fit_om);
+    vector<double> qt(nk);
+#pragma omp for schedule(dynamic, 16)
+    for (long m = 0; m < (long)q.size(); m++) {
+      for (int k = 0; k < nk; k++)
+        qt[k] = attenuation_q(q[m], m_att_fit_om[k]);
+      if (fit.weights(om, qt.data(), NULL, &w[m * n]) < 0)
+#pragma omp critical(sw4_att_failed)
+        failed = m;
+    }
+  }
+  if (failed >= 0) {
+    printf("setup_viscoelastic:: the Q(f) fit failed for Q0=%e on "
+           "processor %i\n",
+           q[failed], m_myRank);
+    fflush(stdout);
+    MPI_Abort(MPI_COMM_WORLD, 1);
+  }
+  m_att_cache_q = q;
+  m_att_cache_w = w;
+  double loc[2] = {(double)q.size(), MPI_Wtime() - t0}, glob[2];
+  MPI_Allreduce(loc, glob, 2, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+  if (proc_zero())
+    printf("*** Q(f) fit: weights for up to %d distinct Q values per "
+           "processor in %.2f s (slowest processor)\n\n",
+           (int)glob[0], glob[1]);
+}
+
+//-----------------------------------------------------------------------
 int EW::fit_viscoelastic_weights(float_sw4 qs, float_sw4 qp,
                                  double kappa_over_mu, bool unrelaxed,
                                  const vector<float_sw4> &omc, double *beta,
-                                 double *gamma) const {
-  // Weights beta (from qs) and gamma (from qp) of the n SLS mechanisms, see
-  // fit_sls_weights. Returns 0, the info code of dgels, or -1000 if no
-  // mechanism is left.
+                                 double *gamma, bool *stability_limited) const {
+  // Weights beta (from qs) and gamma (from qp) of the n SLS mechanisms.
+  // Constant Q (gamma=0, the exponent): fit_sls_weights at the collocation
+  // frequencies omc. Q(f) (gamma > 0): the minimax fits of fit_qf_weights.
+  // Returns 0, the info code of dgels, -1001 if the LP solver failed, or
+  // -1000 if the Qp fit could not be made energy stable.
   //
-  // With gamma > 0 (the exponent) energy stability needs mu_nu >= 0 and
+  // With gamma > 0 energy stability needs mu_nu >= 0 and
   // 3*lambda_nu + 2*mu_nu = 3*kappa_nu - 4*mu_nu >= 0 for every mechanism
   // (Petersson and Sjogreen, 2012), where mu_nu = mu_0*beta[nu] and
-  // kappa_nu = kappa_0*gamma[nu]. kappa_over_mu is kappa/mu of the material,
-  // of the unrelaxed moduli if unrelaxed is true, else at phasefreq. The two
-  // fits share one set of active mechanisms: a mechanism with weight 0 in
-  // either fit, or with 3*kappa_nu < 4*mu_nu, is dropped from both, and both
-  // are refitted.
+  // kappa_nu = kappa_0*gamma[nu]. The weights are >= 0, and for a fixed
+  // r = kappa_0/mu_0 the second condition is the lower bound
+  // gamma[nu] >= 4*beta[nu]/(3*r), linear in the weights. kappa_over_mu is
+  // kappa/mu of the material, of the unrelaxed moduli if unrelaxed is true
+  // (then r = kappa_over_mu), else at phasefreq (then r depends weakly on the
+  // weights through |M(phasefreq)|). If the unconstrained Qp fit violates the
+  // condition, it is refitted with the lower bound, updating r, so the Qp fit
+  // is the best energy-stable one. *stability_limited (if given) is set when
+  // that raised the largest relative Qp error by more than 0.001 (mechanisms
+  // with negligible weight often sit on the bound and change nothing). That
+  // is when the requested Qp is above about 3/4 (cp/cs)^2 Qs, where the bulk
+  // attenuation would be negative: the fit then reaches a smaller Qp.
   int n = m_number_mechanisms;
-  int info = fit_sls_weights(qs, omc, NULL, beta);
-  if (info == 0)
-    info = fit_sls_weights(qp, omc, NULL, gamma);
-  if (m_att_q_gamma == 0 || info != 0)
+  if (stability_limited) *stability_limited = false;
+  if (m_att_q_gamma == 0) {
+    int info = fit_sls_weights(qs, omc, beta);
+    if (info == 0) info = fit_sls_weights(qp, omc, gamma);
     return info;
-  vector<bool> active(n, true);
-  for (int it = 0; it <= n; it++) {
+  }
+  int info = fit_qf_weights(qs, NULL, beta);
+  if (info == 0) info = fit_qf_weights(qp, NULL, gamma);
+  if (info != 0) return info;
+  vector<double> lower(n);
+  // largest relative error of a Qp fit over the fit grid
+  auto qp_error = [&](const double *w) {
+    vector<double> qt(m_att_fit_om.size()), om(n);
+    for (size_t k = 0; k < qt.size(); k++)
+      qt[k] = attenuation_q(qp, m_att_fit_om[k]);
+    for (int nu = 0; nu < n; nu++) om[nu] = mOmegaVE[nu];
+    return m_att_minimax->max_error(om, qt.data(), w);
+  };
+  // refits of earlier calls, for points with the same material; the last
+  // entry is the stability_limited flag
+  const std::array<double, 4> key = {(double)qs, (double)qp, kappa_over_mu,
+                                     unrelaxed ? 1.0 : 0.0};
+  bool cached = false;
+#pragma omp critical(sw4_att_stable)
+  {
+    auto c = m_att_stable_cache.find(key);
+    if (c != m_att_stable_cache.end()) {
+      std::copy(c->second.begin(), c->second.begin() + n, gamma);
+      if (stability_limited) *stability_limited = c->second[n] != 0;
+      cached = true;
+    }
+  }
+  if (cached) return 0;
+  double e0 = -1;
+  for (int it = 0; it < 10; it++) {
     // kappa_0/mu_0 = (kappa/|M_p(phasefreq)|)/(mu/|M_s(phasefreq)|)
     double r = kappa_over_mu;
     if (!unrelaxed)
       r *= velo_modulus_magnitude(beta) / velo_modulus_magnitude(gamma);
-    bool shrunk = false, any = false;
-    for (int nu = 0; nu < n; nu++) {
-      if (active[nu] && (beta[nu] <= 0 || gamma[nu] <= 0 ||
-                         3 * r * gamma[nu] < 4 * (1 + 1e-6) * beta[nu])) {
-        active[nu] = false;
-        shrunk = true;
+    bool stable = true;
+    for (int nu = 0; nu < n; nu++)
+      stable = stable && 3 * r * gamma[nu] >= 4 * (1 + 1e-6) * beta[nu];
+    if (stable) {
+      if (it > 0) {
+        bool limited = qp_error(gamma) > e0 + 1e-3;
+        if (stability_limited) *stability_limited = limited;
+        vector<double> entry(gamma, gamma + n);
+        entry.push_back(limited ? 1 : 0);
+#pragma omp critical(sw4_att_stable)
+        m_att_stable_cache[key] = entry;
       }
-      any = any || active[nu];
+      return 0;
     }
-    if (!any)
-      return -1000;
-    if (!shrunk)
-      break;
-    info = fit_sls_weights(qs, omc, &active, beta);
-    if (info == 0)
-      info = fit_sls_weights(qp, omc, &active, gamma);
-    if (info != 0)
-      return info;
+    if (it == 0) e0 = qp_error(gamma);
+    for (int nu = 0; nu < n; nu++)
+      lower[nu] = 4 * (1 + 1e-5) * beta[nu] / (3 * r);
+    info = fit_qf_weights(qp, lower.data(), gamma);
+    if (info != 0) return info;
   }
-  return 0;
+  return -1000;
 }
 
 //-----------------------------------------------------------------------
@@ -9553,8 +9630,9 @@ void EW::report_attenuation_fit(const vector<float_sw4> &omc) {
   vector<double> wts[2] = {vector<double>(omc.size()),
                            vector<double>(omc.size())};
   // the smallest kappa/mu of the model constrains the Q(f) fit most
+  bool limited = false;
   if (fit_viscoelastic_weights(qglob[0], qglob[1], qglob[2], false, omc,
-                               &wts[0][0], &wts[1][0]) != 0) {
+                               &wts[0][0], &wts[1][0], &limited) != 0) {
     printf("    min Qs=%g, min Qp=%g: the fit failed\n\n", qglob[0], qglob[1]);
     return;
   }
@@ -9580,6 +9658,11 @@ void EW::report_attenuation_fit(const vector<float_sw4> &omc) {
       printf(" %.10e", w[nu]);
     printf("\n");
   }
+  if (limited)
+    printf("WARNING: energy stability (3*lambda_nu + 2*mu_nu >= 0) limits "
+           "the Qp fit for min cp/cs=%g: Qp above about 3/4 (cp/cs)^2 Qs "
+           "would need negative bulk attenuation\n",
+           sqrt(qglob[2]));
   printf("\n");
 }
 
@@ -9611,8 +9694,12 @@ void EW::setup_viscoelastic() {
         printf("omc[%i]=%e ", k, omc[k]);
       printf("\n\n");
     }
+    if (m_att_q_gamma > 0)
+      build_qf_weight_cache();
     if (m_att_q_gamma > 0 || mVerbose >= 1)
       report_attenuation_fit(omc);
+    // grid points whose Qp fit energy stability limits (gamma > 0)
+    long nlimited = 0;
 
 // setup least squares problem (matrix and rhs depends on Qs & Qp)
 
@@ -9622,7 +9709,7 @@ void EW::setup_viscoelastic() {
 
     // loop over all grid points in all grids
     for (g = 0; g < mNumberOfGrids; g++)
-#pragma omp parallel for
+#pragma omp parallel for reduction(+ : nlimited)
       for (int k = m_kStart[g]; k <= m_kEnd[g]; k++)
         for (int j = m_jStart[g]; j <= m_jEnd[g]; j++)
           for (int i = m_iStart[g]; i <= m_iEnd[g]; i++) {
@@ -9641,14 +9728,18 @@ void EW::setup_viscoelastic() {
             // qs gives beta coefficients
             //
             // solve the system in least squares sense
+            bool limited = false;
             info = fit_viscoelastic_weights(qs, qp, kappa_over_mu, false, omc,
-                                            beta.data(), gamma.data());
+                                            beta.data(), gamma.data(),
+                                            &limited);
+            if (limited) nlimited++;
             if (info != 0) {
               printf("setup_viscoelastic:: solving for qs=%e, qp=%e, "
                      "processor=%i, fit returned error code = %i%s\n",
                      qs, qp, m_myRank, info,
-                     info == -1000 ? " (no mechanism has 3*lambda_nu + "
-                                     "2*mu_nu >= 0 with this gamma)"
+                     info == -1000 ? " (the Qp fit could not be made "
+                                     "energy stable, 3*lambda_nu + 2*mu_nu "
+                                     ">= 0)"
                                    : "");
               fflush(stdout);
               MPI_Abort(MPI_COMM_WORLD, 1);
@@ -9759,6 +9850,14 @@ void EW::setup_viscoelastic() {
             //     printf("\n");
 
           } // end for g,k,j,i
+    if (m_att_q_gamma > 0) {
+      long nglob = 0;
+      MPI_Allreduce(&nlimited, &nglob, 1, MPI_LONG, MPI_SUM, MPI_COMM_WORLD);
+      if (proc_zero() && nglob > 0)
+        printf("WARNING: energy stability limits the Qp fit at %ld grid "
+               "points (Qp above about 3/4 (cp/cs)^2 Qs)\n\n",
+               nglob);
+    }
   }
 }
 
@@ -9807,8 +9906,9 @@ void EW::reverse_setup_viscoelastic() {
               printf("reverse_setup_viscoelastic:: solving for qs=%e, "
                      "qp=%e, processor=%i, fit returned error code = %i%s\n",
                      qs, qp, m_myRank, info,
-                     info == -1000 ? " (no mechanism has 3*lambda_nu + "
-                                     "2*mu_nu >= 0 with this gamma)"
+                     info == -1000 ? " (the Qp fit could not be made "
+                                     "energy stable, 3*lambda_nu + 2*mu_nu "
+                                     ">= 0)"
                                    : "");
               fflush(stdout);
               MPI_Abort(MPI_COMM_WORLD, 1);

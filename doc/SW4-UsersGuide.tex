@@ -2197,18 +2197,31 @@ attenuation nmech=6 phasefreq=1 maxfreq=5 gamma=0.3 transfreq=1
 keeps $Q$ constant below 1~Hz and lets it grow as $f^{0.3}$ above. The same $\gamma$ is used for
 $Q_S$ and $Q_P$. No set of mechanisms can follow the corner at $f_T$, so \emph{SW4} rounds it: $\log
 Q$ is quadratic in $\log f$ for $0.8f_T < f < 1.25f_T$ (the mean exponent there is $\gamma/2$), and
-$Q(f)$ is exact above and below. With $\gamma>0$, each collocation equation of the fit is scaled by
-the target $Q$, so that the relative error in $Q$ is minimized, and all mechanism weights are
-constrained to be non-negative, which energy stability requires~\cite{PetSjo-10b}. The fits for
-$Q_S$ and $Q_P$ use the same mechanisms, and a mechanism is dropped where it would make
-$3\lambda_\nu+2\mu_\nu<0$. With one $\gamma$ for both, the mechanism weights for $Q_P$ are close to
-those for $Q_S$ times $Q_S/Q_P$, so this holds when $V_P^2/V_S^2 > 4Q_P/(3Q_S)$, i.e.,
-$V_P/V_S>1.63$ for $Q_P=2Q_S$. If no mechanism is left, \emph{SW4} stops with an error message.
-\emph{SW4} prints the fitted weights and the largest relative error of the fitted $Q(f)$ over
-$[f_{min},f_{max}]$ for the smallest $Q_S$ and $Q_P$ of the model. A power law needs more
-mechanisms than constant $Q$. Over $[0.05,5]$~Hz with $f_T=1$~Hz, the largest errors are about
-3\%, 2.5\% and 2\% with $n=4$, 6 and 8 when $\gamma=0.3$, and 6\%, 4\% and 4.5\% when
-$\gamma=0.6$; $n=3$ gives 12--17\%. Use \verb+nmech+ between 5 and 8. Because $Q$ is not controlled
+$Q(f)$ is exact above and below.
+
+With $\gamma>0$ the fit is a minimax fit: the mechanism weights and relaxation frequencies minimize
+the largest relative error $\max|Q(f)/Q_{target}(f)-1|$ over 200 log-spaced frequencies in
+$[f_{min},f_{max}]$, with all weights non-negative, which energy stability
+requires~\cite{PetSjo-10b}. For fixed relaxation frequencies the weights are found exactly (the
+problem is quasi-convex in the weights and is solved as a short sequence of linear programs, with
+the HiGHS solver). The relaxation frequencies, which replace the geometric spacing above, are kept
+in $[f_{min}/2,f_{max}]$ and placed once at start-up by a deterministic Nelder--Mead search, for the
+smallest $Q_S$ of the model; the relative error hardly depends on $Q_0$, so the $Q_P$ fits and all
+other $Q$ values use the same frequencies, and their weights are fitted once for each distinct $Q$
+value. The search takes about 1~s with $n=3$ and up to about 5~s with $n=8$. Energy stability also
+needs $3\lambda_\nu+2\mu_\nu\geq 0$ for every mechanism, i.e., a $Q_P$ weight of at least
+$4\mu_0/(3\kappa_0)$ times the $Q_S$ weight. Where the $Q_P$ fit would break this, it is refitted
+with that bound as a constraint, so the result is the best stable fit. With one $\gamma$ for both,
+the $Q_P$ weights are close to the $Q_S$ weights times $Q_S/Q_P$, so the bound limits the fit when
+$Q_P$ exceeds about $\frac34(V_P/V_S)^2Q_S$ (negative bulk attenuation), e.g., $V_P/V_S<1.63$ for
+$Q_P=2Q_S$; the fitted $Q_P$ is then smaller than requested, and \emph{SW4} prints a warning with
+the number of grid points affected.
+\emph{SW4} prints the relaxation frequencies, the fitted weights and the largest relative error of
+the fitted $Q(f)$ over $[f_{min},f_{max}]$ for the smallest $Q_S$ and $Q_P$ of the model.
+Over $[0.05,5]$~Hz with $f_T=1$~Hz, the largest errors are about 1\%, 2.5\% and 4\% with $n\geq 4$
+for $\gamma=0.3$, 0.6 and 0.8, where the rounded corner at $f_T$ sets the error, so more mechanisms
+do not help; $n=3$ gives 3.5--4.5\%. Over $[0.1,5]$~Hz (\verb+bandwidth=50+) $n=3$ gives 1.5\% and
+2.3\% for $\gamma=0.3$ and 0.6. Use \verb+nmech+ between 3 and 6. Because $Q$ is not controlled
 outside $[f_{min},f_{max}]$ (it grows rapidly above $f_{max}$), $f_{max}$ should be at or above the
 highest frequency resolved by the mesh. The phase velocities are exact at \verb+phasefreq+ for the
 fitted $Q$ there, i.e., for $Q(f_r)$ rather than $Q_0$ when $f_r > f_T$.
@@ -3286,7 +3299,8 @@ The lower frequency limit is $f_{min} = f_{max}/{\tt bandwidth}$, with $f_{max}$
 inside the band, but $Q$ is not controlled outside it (it grows rapidly above $f_{max}$ and below
 $f_{min}$). Too many mechanisms for a narrow band over-fits: some mechanisms get negative weights
 (e.g.\ $n\geq 4$ with {\tt bandwidth}$\leq 12$). With \verb+nmech=1+ the single relaxation frequency
-is $f_{max}$ and \verb+bandwidth+ has no effect; it is also ignored when \verb+nmech=0+.
+is $f_{max}$ and \verb+bandwidth+ has no effect; it is also ignored when \verb+nmech=0+. With
+\verb+gamma+$>0$ the relaxation frequencies are instead optimized within $[f_{min}/2,f_{max}]$.
 With \verb+gamma+$>0$, $Q_P$ and $Q_S$ follow $Q(f)=Q_0$ for $f\leq f_T$ and
 $Q(f)=Q_0(f/f_T)^\gamma$ above, where $Q_0$ is the material model's $Q_P$ or $Q_S$ and
 $f_T$=\verb+transfreq+, with the corner at $f_T$ rounded over $[0.8f_T,1.25f_T]$ (see

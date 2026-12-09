@@ -172,6 +172,34 @@ endif()
 find_package(BLAS REQUIRED)
 find_package(LAPACK REQUIRED)
 find_package(OpenMP REQUIRED)
+
+# HiGHS (MIT licence) solves the small linear programs of the minimax Q(f)
+# attenuation fit (attenuation gamma > 0). An installed HiGHS is used if CMake
+# finds one (highs-config.cmake, e.g. -Dhighs_DIR=<prefix>/lib/cmake/highs);
+# otherwise, with SW4_FETCH_HIGHS=ON, it is downloaded and built as part of SW4.
+option(SW4_FETCH_HIGHS "Download and build HiGHS if no installed HiGHS is found." ON)
+set(SW4_HIGHS_VERSION "1.16.1" CACHE STRING "HiGHS release to fetch when SW4_FETCH_HIGHS=ON")
+find_package(highs CONFIG QUIET)
+if(highs_FOUND)
+  message(STATUS "HiGHS: found ${highs_CONFIG} (version ${highs_VERSION})")
+elseif(SW4_FETCH_HIGHS)
+  message(STATUS "HiGHS: not found, fetching v${SW4_HIGHS_VERSION}")
+  include(FetchContent)
+  # a static HiGHS inside sw4, without its examples
+  set(_sw4_shared ${BUILD_SHARED_LIBS})
+  set(BUILD_SHARED_LIBS OFF)
+  set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(highs
+      URL https://github.com/ERGO-Code/HiGHS/archive/refs/tags/v${SW4_HIGHS_VERSION}.tar.gz
+      EXCLUDE_FROM_ALL)
+  FetchContent_MakeAvailable(highs)
+  set(BUILD_SHARED_LIBS ${_sw4_shared})
+  if(NOT TARGET highs::highs)
+    add_library(highs::highs ALIAS highs)
+  endif()
+else()
+  message(FATAL_ERROR "HiGHS not found: install it (https://highs.dev), set highs_DIR, or configure with -DSW4_FETCH_HIGHS=ON")
+endif()
 message(STATUS "OpenMP_CXX_FLAGS = ${OpenMP_CXX_FLAGS}")
 
 include(FortranCInterface)
@@ -191,7 +219,7 @@ include(SW4Optimization)
 
 file(GLOB SW4_QUADPACK_SRC_FILES CONFIGURE_DEPENDS src/quadpack/*.f)
 
-set(SW4_SRC_C_FILES src/EW.C src/Sarray.C src/version.C src/parseInputFile.C
+set(SW4_SRC_C_FILES src/EW.C src/AttenuationMinimax.C src/Sarray.C src/version.C src/parseInputFile.C
     src/ForcingTwilight.C src/curvilinearGrid.C src/parallelStuff.C src/Source.C
     src/MaterialProperty.C src/MaterialData.C src/material.C src/setupRun.C
     src/solve.C src/Parallel_IO.C src/Image.C src/GridPointSource.C src/MaterialBlock.C
@@ -332,6 +360,7 @@ target_link_libraries(sw4_config INTERFACE
     BLAS::BLAS
     LAPACK::LAPACK
     OpenMP::OpenMP_CXX
+    highs::highs
 )
 
 if(USE_PROJ AND PROJ_FOUND)
