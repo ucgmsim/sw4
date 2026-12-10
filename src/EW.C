@@ -9362,8 +9362,9 @@ static const char *att_fit_reason(int info) {
     return "the weights sum to 1 or more: Q0 is too small for the fit";
   case -1003:
     return "no tabulated fit for this Q (internal error)";
+  default:
+    return "unknown error";
   }
-  return "unknown error";
 }
 
 //-----------------------------------------------------------------------
