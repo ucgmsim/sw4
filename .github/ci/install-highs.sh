@@ -20,7 +20,10 @@ else
   src=$(mktemp -d)
   curl -fsSL "https://github.com/ERGO-Code/HiGHS/archive/refs/tags/v$version.tar.gz" \
     | tar -xz -C "$src" --strip-components=1
-  CC=gcc CXX=g++ cmake -S "$src" -B "$src/build" \
+  # without the workflow's compiler launcher: on a cache miss this runs before
+  # the tests job installs ccache
+  CC=gcc CXX=g++ env -u CMAKE_C_COMPILER_LAUNCHER -u CMAKE_CXX_COMPILER_LAUNCHER \
+    cmake -S "$src" -B "$src/build" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" \
     -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DZLIB=OFF
