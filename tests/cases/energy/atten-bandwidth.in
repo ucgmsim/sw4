@@ -1,6 +1,6 @@
 # EN-06: the atten-cfl configuration (slow high-Vp/Vs wedge over a Poisson
 # basement, Qs=50 Qp=100) with the attenuation line as a parameter, to test
-# the bandwidth= option of the attenuation command.
+# options of the attenuation command (bandwidth=, gamma=, transfreq=).
 grid x=3000 y=3000 z=2833 h=100
 {{atten}}
 time t={{t}}

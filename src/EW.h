@@ -39,7 +39,9 @@
 #include <vector>
 #include <fstream>
 #include <list>
+#include <array>
 #include <map>
+#include <memory>
 
 #include "sw4.h"
 
@@ -71,6 +73,8 @@
 #include "DataPatches.h"
 
 #include "CheckPoint.h"
+
+class AttenuationMinimax;
 //#include "Farray.h"
 //#include "CurvilinearInterface.h"
 
@@ -441,6 +445,17 @@ void set_materials();
 void set_anisotropic_materials();
 void setup_attenuation_relaxation(float_sw4 minvsoh );
 void setup_viscoelastic();
+float_sw4 attenuation_q(float_sw4 q0, float_sw4 omega) const;
+double velo_modulus_magnitude(const double* weights) const;
+void place_attenuation_frequencies();
+vector<double> att_target(double q0) const;
+AttenuationMinimax& att_fitter() const;
+int fit_qf_weights(float_sw4 q0, const double* lower, double* weights) const;
+const double* qf_node_weights(long k) const;
+void build_qf_weight_cache();
+int fit_viscoelastic_weights(float_sw4 qs, float_sw4 qp, double kappa_over_mu,
+                             double* beta, double* gamma, bool* stability_limited = NULL) const;
+void report_attenuation_fit();
 void setup_viscoelastic_tw();
 void reverse_setup_viscoelastic();
 void *use_twilight_forcing() { return m_twilight_forcing;};
@@ -1641,6 +1656,26 @@ int m_number_mechanisms;
 float_sw4 m_velo_omega, m_min_omega, m_max_omega, m_att_max_frequency, m_att_ppw;
 // ratio max/min of the frequency band where Q is fitted (default 100 = two decades)
 float_sw4 m_att_bandwidth;
+// frequency-dependent Q (attenuation gamma=, transfreq=): Q(f) = Q0 for f <= transfreq,
+// Q0*(f/transfreq)^gamma above it. gamma=0 (default) is constant Q.
+float_sw4 m_att_q_gamma, m_att_q_transfreq;
+// the minimax fit (every gamma) of the SLS weights on the angular frequencies
+// m_att_fit_om, one fitter per OpenMP thread (att_fitter), and the relaxation
+// frequencies mOmegaVE as double
+vector<std::unique_ptr<AttenuationMinimax>> m_att_fit;
+vector<double> m_att_fit_om, m_att_omnu;
+// exact fits at the nodes Q_k = 1.01^k (times Q_k) that fit_qf_weights
+// interpolates: m_att_node_k sorted, n values per node in m_att_node_w
+vector<long> m_att_node_k;
+vector<double> m_att_node_w;
+// the smallest Qs, Qp and kappa/mu of the model
+float_sw4 m_att_qmin[3];
+// Qp weights refitted for energy stability, by (qs, qp, kappa/mu)
+struct AttStableFit {
+  vector<double> gamma;
+  bool limited;
+};
+mutable std::map<std::array<double, 3>, AttStableFit> m_att_stable_cache;
 float_sw4 m_qmultiplier;
 
 vector<Sarray> mQp, mQs;

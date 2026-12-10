@@ -124,6 +124,8 @@ class Sw4(CMakePackage):
     depends_on("cmake@3.16:", type="build")
 
     depends_on("mpi")
+    # LP solver of the minimax Q(f) attenuation fit; packages/highs in this repo.
+    depends_on("highs")
     depends_on("blas")
     depends_on("lapack")
     depends_on("proj@9:", when="+proj")
@@ -193,6 +195,7 @@ class Sw4(CMakePackage):
             args.append(self.define("HDF5_PREFER_PARALLEL", True))
         if spec.satisfies("+fftw"):
             args.append(self.define("FFTW3_ROOT", spec["fftw"].prefix))
+        args.append(self.define("highs_ROOT", spec["highs"].prefix))
         if spec.satisfies("+zfp"):
             args.append(self.define("ZFP_ROOT", spec["zfp"].prefix))
             args.append(self.define("H5Z_ZFP_ROOT", spec["h5z-zfp"].prefix))

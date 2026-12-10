@@ -1,0 +1,8 @@
+# EN-08: a homogeneous viscoelastic block, one time step: only the Q(f) fit
+# SW4 prints (fileio verbose=1) is checked.
+grid x=2000 y=2000 z=2000 h=100
+supergrid gp=5
+time steps=1
+fileio verbose=1
+attenuation maxfreq=5 bandwidth={{bandwidth}} phasefreq=1 nmech={{nmech}} gamma={{gamma}} transfreq={{transfreq}}
+block vp={{vp}} vs=1000 rho=2000 qs={{q0}} qp={{qp}}

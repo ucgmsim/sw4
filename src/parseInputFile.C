@@ -1569,6 +1569,18 @@ void EW::processAttenuation(char* buffer)
         m_att_bandwidth = atof( token );
         CHECK_INPUT(m_att_bandwidth > 1, "ERROR: bandwidth (ratio of max to min frequency) must be > 1, not " << m_att_bandwidth);
      }
+     else if( startswith("gamma=",token) )
+     {
+        token += 6;
+        m_att_q_gamma = atof( token );
+        CHECK_INPUT(m_att_q_gamma >= 0, "ERROR: gamma (exponent of the Q(f) power law) must be >= 0, not " << m_att_q_gamma);
+     }
+     else if( startswith("transfreq=",token) )
+     {
+        token += 10;
+        m_att_q_transfreq = atof( token );
+        CHECK_INPUT(m_att_q_transfreq > 0, "ERROR: transfreq (Q(f) transition frequency) must be > 0, not " << m_att_q_transfreq);
+     }
      else if( startswith("qmultiplier=",token) )
      {
         token += 12;

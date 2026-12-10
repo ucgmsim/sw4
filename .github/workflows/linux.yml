@@ -17,6 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v2
 
+      - name: Cache HiGHS
+        uses: ./.github/actions/highs-cache
+
       - name: Dependencies
         run: .github/workflows/dependencies-linux.sh
 

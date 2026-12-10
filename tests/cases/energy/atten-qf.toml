@@ -1,0 +1,68 @@
+description = "EN-07: frequency-dependent Q, Q(f) = Q0 for f <= 0.8 transfreq and Q0 (f/transfreq)^gamma for f >= 1.25 transfreq (attenuation gamma=, transfreq=). gamma=0 is bit-for-bit the default constant-Q model (one minimax fit serves every gamma); with gamma=0.3, transfreq=1 Hz over 0.1-10 Hz the Q of the fitted SLS model, evaluated from the weights SW4 prints, follows the power law with a C1 corner (minimax fit, measured max |Q/Q_target - 1| over Qs=50 and Qp=100: nmech=3 1.9%, nmech=4 1.1%, nmech=6 0.7%, against 4.9%, 7.4% and 1.8% for the NNLS collocation fit used before; constant Q with nmech=3: 3.0%, against 5.0% for the least-squares collocation fit used before), and the energy still decays; gamma must be >= 0 and transfreq > 0."
+labels = ["energy", "atten"]
+input = "atten-bandwidth.in"
+ranks = 4
+
+[params]
+t = 40.0
+gamma = 0.0
+transfreq = 1.0
+base = "attenuation maxfreq=10.0 phasefreq=2.5"
+atten = "{{base}} nmech={{nmech}} gamma={{gamma}} transfreq={{transfreq}}"
+
+[[run]]
+name = "default"
+params = { atten = "{{base}} nmech=3" }
+
+[[run]]
+name = "gamma0"
+params = { nmech = 3 }
+
+[[run]]
+name = "n3-g0.3"
+params = { nmech = 3, gamma = 0.3 }
+stdout_regex = "Q\\(f\\) = Q0 for f <= 8\\.000000e-01 \\[Hz\\], Q0\\*\\(f/1\\.000000e\\+00\\)\\^0\\.3 for f >= 1\\.250000e\\+00 \\[Hz\\]"
+
+[[run]]
+name = "n4-g0.3"
+params = { nmech = 4, gamma = 0.3 }
+
+[[run]]
+name = "n6-g0.3"
+params = { nmech = 6, gamma = 0.3 }
+
+[[run]]
+name = "gamma-negative"
+params = { nmech = 3, gamma = -0.1 }
+expect = "failure"
+stdout_regex = "gamma .* must be >= 0"
+
+[[run]]
+name = "transfreq-not-positive"
+params = { nmech = 3, transfreq = 0 }
+expect = "failure"
+stdout_regex = "transfreq .* must be > 0"
+
+[[check]]
+name = "gamma0-is-constant-q"
+kind = "files_identical"
+runs = ["default", "gamma0"]
+file = "energy.log"
+
+[[check]]
+name = "constant-q-fit"
+kind = "q_fit"
+runs = ["default"]
+tol = 0.035
+
+[[check]]
+name = "power-law-fit"
+kind = "q_fit"
+runs = ["n3-g0.3", "n4-g0.3", "n6-g0.3"]
+tol = 0.022
+
+[[check]]
+name = "decay"
+kind = "energy"
+mode = "decay"
+runs = ["n3-g0.3", "n4-g0.3", "n6-g0.3"]

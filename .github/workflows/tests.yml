@@ -64,6 +64,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache HiGHS
+        uses: ./.github/actions/highs-cache
+
       - name: Install compiler and libraries
         run: |
           .github/ci/install-compiler.sh gcc
@@ -181,6 +184,12 @@ jobs:
           repository: ucgmsim/EMOD3D
           token: ${{ secrets.EMOD3D_TOKEN }}
           path: EMOD3D
+
+      - name: Cache HiGHS
+        if: steps.access.outputs.ok == 'true'
+        uses: ./sw4/.github/actions/highs-cache
+        with:
+          script: sw4/.github/ci/install-highs.sh
 
       - name: Install compiler and libraries
         if: steps.access.outputs.ok == 'true'

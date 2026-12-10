@@ -172,6 +172,13 @@ endif()
 find_package(BLAS REQUIRED)
 find_package(LAPACK REQUIRED)
 find_package(OpenMP REQUIRED)
+
+# HiGHS (MIT licence) solves the small linear programs of the minimax Q(f)
+# attenuation fit (every attenuation model). Point CMake at an install with
+# -Dhighs_DIR=<prefix>/lib/cmake/highs or CMAKE_PREFIX_PATH=<prefix>; CI builds
+# one with .github/ci/install-highs.sh.
+find_package(highs CONFIG REQUIRED)
+message(STATUS "HiGHS: found ${highs_CONFIG} (version ${highs_VERSION})")
 message(STATUS "OpenMP_CXX_FLAGS = ${OpenMP_CXX_FLAGS}")
 
 include(FortranCInterface)
@@ -191,7 +198,7 @@ include(SW4Optimization)
 
 file(GLOB SW4_QUADPACK_SRC_FILES CONFIGURE_DEPENDS src/quadpack/*.f)
 
-set(SW4_SRC_C_FILES src/EW.C src/Sarray.C src/version.C src/parseInputFile.C
+set(SW4_SRC_C_FILES src/EW.C src/AttenuationMinimax.C src/Sarray.C src/version.C src/parseInputFile.C
     src/ForcingTwilight.C src/curvilinearGrid.C src/parallelStuff.C src/Source.C
     src/MaterialProperty.C src/MaterialData.C src/material.C src/setupRun.C
     src/solve.C src/Parallel_IO.C src/Image.C src/GridPointSource.C src/MaterialBlock.C
@@ -332,6 +339,7 @@ target_link_libraries(sw4_config INTERFACE
     BLAS::BLAS
     LAPACK::LAPACK
     OpenMP::OpenMP_CXX
+    highs::highs
 )
 
 if(USE_PROJ AND PROJ_FOUND)

@@ -220,6 +220,12 @@ ifeq ($(sz),yes)
    linklibs += -L$(SZROOT)/lib -lSZ -lzlib -lhdf5sz -lhdf5 -lm -Wl,-rpath,$(SZROOT)/lib
 endif
 
+# HiGHS solves the linear programs of the minimax Q(f) attenuation fit.
+# HIGHSROOT is its install prefix (CI: .github/ci/install-highs.sh).
+HIGHSROOT ?= /usr/local
+CXXFLAGS += -I$(HIGHSROOT)/include/highs
+linklibs += -L$(HIGHSROOT)/lib -lhighs -Wl,-rpath,$(HIGHSROOT)/lib
+
 ifdef EXTRA_LINK_FLAGS
    linklibs += $(EXTRA_LINK_FLAGS)
 endif
@@ -244,7 +250,7 @@ OBJSW4 = main.o
 # basic sw4 classes and functions
 # The code includes MaterialInvTest, invtestmtrl and projectmtrl to build sw4 with support for sw4mopt
 
-OBJ  = EW.o Sarray.o version.o parseInputFile.o ForcingTwilight.o \
+OBJ  = EW.o AttenuationMinimax.o Sarray.o version.o parseInputFile.o ForcingTwilight.o \
        curvilinearGrid.o   \
        parallelStuff.o Source.o MaterialProperty.o MaterialData.o material.o setupRun.o \
        solve.o Parallel_IO.o Image.o GridPointSource.o MaterialBlock.o TimeSeries.o sacsubc.o \

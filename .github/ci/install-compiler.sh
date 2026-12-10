@@ -47,3 +47,6 @@ case "$compiler" in
   *)
     echo "unknown compiler: $compiler" >&2; exit 2 ;;
 esac
+
+# HiGHS, which Ubuntu does not package, built with the system gcc.
+"$(dirname "$0")/install-highs.sh"

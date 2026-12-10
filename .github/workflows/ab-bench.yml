@@ -52,6 +52,12 @@ jobs:
             build-essential gfortran cmake libopenmpi-dev openmpi-bin \
             libopenblas-dev liblapack-dev
 
+      - name: Cache HiGHS
+        uses: ./.github/actions/highs-cache
+
+      - name: Install HiGHS
+        run: .github/ci/install-highs.sh
+
       - name: Run ab-bench
         run: |
           ARGS=""
