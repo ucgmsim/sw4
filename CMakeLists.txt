@@ -352,6 +352,9 @@ target_link_libraries(sw4_common PUBLIC sw4_config)
 
 add_executable(sw4 src/main.C)
 target_link_libraries(sw4 PRIVATE sw4_common)
+# FTZ/DAZ default for the driver's main() (src/denormals.h). Only the drivers
+# see it, so toggling SW4_FTZ does not rebuild sw4_common.
+target_compile_definitions(sw4 PRIVATE SW4_FTZ_DEFAULT=$<BOOL:${SW4_FTZ}>)
 if(SW4_HAVE_OMPT)
   # The OpenMP runtime looks up ompt_start_tool in the global symbol table,
   # which on Linux only holds the executable's symbols when exported.
@@ -371,6 +374,7 @@ endif()
 if(BUILD_SW4MOPT)
   add_executable(sw4mopt ${SW4_SRC_MOPT_FILES})
   target_link_libraries(sw4mopt PRIVATE sw4_common)
+  target_compile_definitions(sw4mopt PRIVATE SW4_FTZ_DEFAULT=$<BOOL:${SW4_FTZ}>)
   if(SW4_HAVE_OMPT)
     set_target_properties(sw4mopt PROPERTIES ENABLE_EXPORTS ON)
   endif()

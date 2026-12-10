@@ -33,6 +33,7 @@
 
 #include "EW.h"
 #include "sw4timer.h"
+#include "denormals.h"
 
 #include <cstring>
 #include <string>
@@ -73,6 +74,10 @@ void usage(string thereason)
 int
 main(int argc, char **argv)
 {
+  // First, before MPI_Init and any OpenMP region, so that MPI progress threads
+  // and OpenMP workers inherit it: see denormals.h.
+  const Sw4Denormals denormals = sw4_denormals_init();
+
   int myRank = 0, nProcs = 0;
   string fileName;
   bool checkmode = false;
@@ -137,9 +142,10 @@ main(int argc, char **argv)
   else
     fileName = argv[1];
 
-  if (myRank == 0) 
+  if (myRank == 0)
   {
     cout << ewversion::getVersionInfo() << endl;
+    sw4_denormals_report( denormals, cout );
     cout << "Input file: " << fileName << endl;
   }
   
