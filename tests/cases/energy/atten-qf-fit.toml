@@ -1,4 +1,4 @@
-description = "EN-08: the minimax Q(f) fit (attenuation gamma=, transfreq=) over gamma x nmech x Q0, after Petersson and Sjogreen (2012) Fig. 2. A one-step run of a homogeneous block with Qs=Q0, Qp=2 Q0, cp/cs=1.8, band 0.05-5 Hz, transfreq=1 Hz; the check evaluates Q(f) of the fitted SLS model from the printed relaxation frequencies and weights and compares it with the target. Measured max |Q/Q_target - 1| over Q0 = 15, 20, 50, 200 and Qs, Qp (gamma=0 is the unchanged constant-Q collocation fit): gamma=0: n3 5.4%, n4 3.7%, n6 2.5%, n8 1.2%; gamma=0.3: n3 3.6%, n4 1.0%, n6 1.0%, n8 0.9%; gamma=0.6: n3 4.0%, n4 2.6%, n6 2.5%, n8 2.4%; gamma=0.8: n3 4.4%, n4 4.2%, n6 4.1%, n8 4.2% (the NNLS collocation fit it replaced: 12-18% with n3, 2-15% with n4-n8). With n >= 4 the rounded corner at transfreq sets the error. The band50 runs are the reference fits over 0.1-5 Hz with 3 mechanisms: 1.46% (gamma=0.3) and 2.31% (gamma=0.6), against 3.8% and 6.0% for NNLS. With cp/cs=1.5 < sqrt(8/3) the Qp fit is refitted under the energy-stability bound 3 lambda_nu + 2 mu_nu >= 0, which caps Qp near 3/4 (cp/cs)^2 Qs, and SW4 warns."
+description = "EN-08: the minimax Q(f) fit (attenuation gamma=, transfreq=) over gamma x nmech x Q0, after Petersson and Sjogreen (2012) Fig. 2. A one-step run of a homogeneous block with Qs=Q0, Qp=2 Q0, cp/cs=1.8, band 0.05-5 Hz, transfreq=1 Hz; the check evaluates Q(f) of the fitted SLS model from the printed relaxation frequencies and weights and compares it with the target. Measured max |Q/Q_target - 1| over Q0 = 15, 20, 50, 200 and Qs, Qp (constant Q, gamma=0, is the same minimax fit with target Q0): gamma=0: n3 3.2%, n4 2.0%, n6 1.9%, n8 1.9% (the least-squares collocation fit it replaced: 5.4%, 3.7%, 2.5%, 1.2%, the n8 fits with two negative weights; with nonnegative weights the bound maxfreq on the relaxation frequencies holds n >= 4 near 1.6-1.9%); gamma=0.3: n3 3.6%, n4 1.0%, n6 1.0%, n8 0.9%; gamma=0.6: n3 4.0%, n4 2.6%, n6 2.5%, n8 2.4%; gamma=0.8: n3 4.4%, n4 4.2%, n6 4.1%, n8 4.2% (the NNLS collocation fit used before for gamma > 0: 12-18% with n3, 2-15% with n4-n8). With n >= 4 the rounded corner at transfreq sets the error. The band50 runs are the reference fits over 0.1-5 Hz with 3 mechanisms: 1.46% (gamma=0.3) and 2.31% (gamma=0.6), against 3.8% and 6.0% for NNLS. With cp/cs=1.5 < sqrt(8/3) the Qp fit is refitted under the energy-stability bound 3 lambda_nu + 2 mu_nu >= 0, which caps Qp near 3/4 (cp/cs)^2 Qs, and SW4 warns."
 labels = ["atten"]
 input = "atten-qf-fit.in"
 ranks = 1
@@ -282,25 +282,25 @@ params = { gamma = 0.6, nmech = 3, q0 = 50, qp = 100, bandwidth = 50 }
 name = "g0-n3"
 kind = "q_fit"
 runs = ["g0-n3-q15", "g0-n3-q20", "g0-n3-q50", "g0-n3-q200"]
-tol = 0.065
+tol = 0.036
 
 [[check]]
 name = "g0-n4"
 kind = "q_fit"
 runs = ["g0-n4-q15", "g0-n4-q20", "g0-n4-q50", "g0-n4-q200"]
-tol = 0.05
+tol = 0.023
 
 [[check]]
 name = "g0-n6"
 kind = "q_fit"
 runs = ["g0-n6-q15", "g0-n6-q20", "g0-n6-q50", "g0-n6-q200"]
-tol = 0.035
+tol = 0.022
 
 [[check]]
 name = "g0-n8"
 kind = "q_fit"
 runs = ["g0-n8-q15", "g0-n8-q20", "g0-n8-q50", "g0-n8-q200"]
-tol = 0.02
+tol = 0.022
 
 [[check]]
 name = "g0.3-n3"

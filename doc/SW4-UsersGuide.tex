@@ -2124,12 +2124,13 @@ variables. Hence, compared to the purely elastic case, visco-elastic modeling wi
 memory and more CPU-time.
 
 The material parameters $\mu_\nu$ and $\lambda_{\nu}$, as well as the relaxation frequencies
-$\omega_\nu$ are determined by Emmerich and Korn's~\cite{Emm-Korn-87} least-squares procedure. In
-this approach, the material parameters are selected such that the quality factors $Q_S$ and $Q_P$ become close to constant
-over a frequency range
+$\omega_\nu$, are determined by a minimax fit (described below), such that the quality factors
+$Q_S$ and $Q_P$ stay close to their targets (constant by default) over a frequency range
 \[
 	\omega_{min}\leq \omega \leq \omega_{max}.
 \]
+Earlier versions of \emph{SW4} used Emmerich and Korn's~\cite{Emm-Korn-87} least-squares
+procedure at collocation frequencies, with geometrically spaced relaxation frequencies.
 Because the computational cost of viscoelastic modeling increases with the number of mechanisms,
 $n$, it is desirable to use the smallest value of $n$ that gives acceptable accuracy in the
 approximation of $Q(\omega)$. In Figure~\ref{fig:q2-5}, we present $Q(\omega)$ when the material
@@ -2144,7 +2145,8 @@ frequencies in the numerical solution, and does {\em not} act as an artificial d
 	\begin{centering}
 		\includegraphics[width=0.7\textwidth]{figures/q2-5.png}
 		\caption{Actual quality factor $Q(\omega)$ approximating $Q_0=100$ in the frequency band
-			$\tilde\omega\in[1,100]$, for different numbers of viscoelastic mechanisms.}
+			$\tilde\omega\in[1,100]$, for different numbers of viscoelastic mechanisms (computed with the earlier least-squares fit;
+				the minimax fit is closer to $Q_0$ for $n\leq 4$).}
 		\label{fig:q2-5}
 	\end{centering}
 \end{figure}
@@ -2180,7 +2182,7 @@ magnitude smaller than the max frequency,
 \]
 The ratio $f_{max}/f_{min}$ can be changed with the \verb+bandwidth+ option. A narrower band lets
 fewer mechanisms hold $Q$ close to constant (for example, $n=2$ with \verb+bandwidth=10+ keeps
-$Q$ within about 5\% of its target over the band), but $Q$ is not controlled outside
+$Q$ within about 2\% of its target over the band), but $Q$ is not controlled outside
 $[f_{min},f_{max}]$, so the band must cover all frequencies of interest in the simulation.
 
 By default $Q_S$ and $Q_P$ are approximately constant over the band. The \verb+gamma+ and
@@ -2199,26 +2201,37 @@ $Q_S$ and $Q_P$. No set of mechanisms can follow the corner at $f_T$, so \emph{S
 Q$ is quadratic in $\log f$ for $0.8f_T < f < 1.25f_T$ (the mean exponent there is $\gamma/2$), and
 $Q(f)$ is exact above and below.
 
-With $\gamma>0$ the fit is a minimax fit: the mechanism weights and relaxation frequencies minimize
+For constant $Q$ and $Q(f)$ alike, the fit is a minimax fit (constant $Q$ is the target
+$Q(f)=Q_0$): the mechanism weights and relaxation frequencies minimize
 the largest relative error $\max|Q(f)/Q_{target}(f)-1|$ over 200 log-spaced frequencies in
 $[f_{min},f_{max}]$, with all weights non-negative, which energy stability
 requires~\cite{PetSjo-10b}. For fixed relaxation frequencies the weights are found exactly (the
 problem is quasi-convex in the weights and is solved as a short sequence of linear programs, with
-the HiGHS solver). The relaxation frequencies, which replace the geometric spacing above, are kept
+the HiGHS solver). The relaxation frequencies are kept
 in $[f_{min}/2,f_{max}]$ and placed once at start-up by a deterministic Nelder--Mead search, for the
 smallest $Q_S$ of the model; the relative error hardly depends on $Q_0$, so the $Q_P$ fits and all
-other $Q$ values use the same frequencies, and their weights are fitted once for each distinct $Q$
-value. The search takes about 1~s with $n=3$ and up to about 5~s with $n=8$. Energy stability also
+other $Q$ values use the same frequencies. The weights are fitted exactly at the tabulated values
+$Q_0=1.01^k$ that bracket the model's $Q$ values and interpolated linearly in $\log Q_0$ between them
+(the fit is smooth in $Q_0$, and the interpolation changes the error by less than $10^{-4}$), so a
+model with continuously varying $Q$ needs a few hundred fits, not one per grid point. The search takes about 1~s with $n=3$ and up to about 6~s with $n=8$, once per run. Energy stability also
 needs $3\lambda_\nu+2\mu_\nu\geq 0$ for every mechanism, i.e., a $Q_P$ weight of at least
 $4\mu_0/(3\kappa_0)$ times the $Q_S$ weight. Where the $Q_P$ fit would break this, it is refitted
-with that bound as a constraint, so the result is the best stable fit. With one $\gamma$ for both,
-the $Q_P$ weights are close to the $Q_S$ weights times $Q_S/Q_P$, so the bound limits the fit when
+with that bound as a constraint, so the result is the best stable fit. With one target shape for
+both, the $Q_P$ weights are close to the $Q_S$ weights times $Q_S/Q_P$, so the bound limits the fit when
 $Q_P$ exceeds about $\frac34(V_P/V_S)^2Q_S$ (negative bulk attenuation), e.g., $V_P/V_S<1.63$ for
 $Q_P=2Q_S$; the fitted $Q_P$ is then smaller than requested, and \emph{SW4} prints a warning with
-the number of grid points affected.
-\emph{SW4} prints the relaxation frequencies, the fitted weights and the largest relative error of
-the fitted $Q(f)$ over $[f_{min},f_{max}]$ for the smallest $Q_S$ and $Q_P$ of the model.
-Over $[0.05,5]$~Hz with $f_T=1$~Hz, the largest errors are about 1\%, 2.5\% and 4\% with $n\geq 4$
+the number of grid points affected. Models without bulk attenuation, $Q_P=\frac34(V_P/V_S)^2Q_S$
+exactly (e.g.\ LOH.3), sit on the bound: their $Q_P$ fit must follow the $Q_S$ weights mechanism by
+mechanism, so it is somewhat less accurate than the $Q_S$ fit (4.3\% against 2.9\% for LOH.3 with
+$n=3$), and \emph{SW4} warns.
+\emph{SW4} prints the relaxation frequencies and (with $\gamma>0$ or {\tt fileio verbose=1}) the
+fitted weights and the largest relative error of the fitted $Q(f)$ over $[f_{min},f_{max}]$ for the
+smallest $Q_S$ and $Q_P$ of the model. For constant $Q$ over two decades ($[0.05,5]$~Hz), the
+largest errors are about 3\% with $n=3$ and 2\% with $n\geq 4$ (the bound $f_{max}$ on the
+relaxation frequencies sets this floor; the earlier least-squares fit gave 5.4\%, 3.7\%, 2.5\%
+and 1.2\% with $n=3$, 4, 6 and 8, the last with negative weights, which energy stability does
+not allow). Over $[0.1,5]$~Hz $n=3$ gives 1.6\%. For $Q(f)$ over $[0.05,5]$~Hz with
+$f_T=1$~Hz, the largest errors are about 1\%, 2.5\% and 4\% with $n\geq 4$
 for $\gamma=0.3$, 0.6 and 0.8, where the rounded corner at $f_T$ sets the error, so more mechanisms
 do not help; $n=3$ gives 3.5--4.5\%. Over $[0.1,5]$~Hz (\verb+bandwidth=50+) $n=3$ gives 1.5\% and
 2.3\% for $\gamma=0.3$ and 0.6. Use \verb+nmech+ between 3 and 6. Because $Q$ is not controlled
@@ -3297,10 +3310,9 @@ relation $P=\min C_S/(h f)$, i.e.,
 The lower frequency limit is $f_{min} = f_{max}/{\tt bandwidth}$, with $f_{max}$ given by either
 \verb+maxfreq+ or \verb+minppw+. A narrower band lets fewer mechanisms keep $Q$ close to constant
 inside the band, but $Q$ is not controlled outside it (it grows rapidly above $f_{max}$ and below
-$f_{min}$). Too many mechanisms for a narrow band over-fits: some mechanisms get negative weights
-(e.g.\ $n\geq 4$ with {\tt bandwidth}$\leq 12$). With \verb+nmech=1+ the single relaxation frequency
-is $f_{max}$ and \verb+bandwidth+ has no effect; it is also ignored when \verb+nmech=0+. With
-\verb+gamma+$>0$ the relaxation frequencies are instead optimized within $[f_{min}/2,f_{max}]$.
+$f_{min}$). The relaxation frequencies are optimized within $[f_{min}/2,f_{max}]$ together with the
+weights, which are never negative. With \verb+nmech=1+ one mechanism can not hold $Q$ over a wide
+band (27\% error over {\tt bandwidth=10}); \verb+bandwidth+ is ignored when \verb+nmech=0+.
 With \verb+gamma+$>0$, $Q_P$ and $Q_S$ follow $Q(f)=Q_0$ for $f\leq f_T$ and
 $Q(f)=Q_0(f/f_T)^\gamma$ above, where $Q_0$ is the material model's $Q_P$ or $Q_S$ and
 $f_T$=\verb+transfreq+, with the corner at $f_T$ rounded over $[0.8f_T,1.25f_T]$ (see

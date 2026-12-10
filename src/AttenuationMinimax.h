@@ -8,7 +8,7 @@ class Highs;
 struct HighsBasis;
 
 // Minimax fit of the n standard linear solids (SLS) of the viscoelastic model
-// to a frequency-dependent target Q(omega), used when attenuation gamma > 0.
+// to a target Q(omega): constant Q, or Q(f) with attenuation gamma > 0.
 //
 // The SLS model has M(omega)/M_U = 1 - sum_nu w_nu omega_nu/(omega_nu + i
 // omega) and Q = Re M/Im M. Over a grid of fit frequencies om_k the fit

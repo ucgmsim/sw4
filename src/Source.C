@@ -3658,8 +3658,8 @@ void Source::get_mr_psources( EW* a_EW, int g, float_sw4 q, float_sw4 r,
    char tr='N';
    int ssize=125, one=1, info=0, nb=20;
    int lwork=ncond+ncond*nb;
-   // LAPACK solve is done in double regardless of float_sw4, matching the
-   // dgels usage in EW.C; the copies are setup-time only and tiny (125 x ncond).
+   // LAPACK solve is done in double regardless of float_sw4; the copies are
+   // setup-time only and tiny (125 x ncond).
    double* work = new double[lwork];
    double* ad = new double[ncond*125];
    double* bd = new double[ldb*nrhs];
@@ -4230,8 +4230,8 @@ void Source::get_cc_psources( EW* a_EW, int g, float_sw4 q, float_sw4 r,
    char tr='N';
    int ssize=125, one=1, info=0, nb=20;
    int lwork=ncond+ncond*nb;
-   // LAPACK solve is done in double regardless of float_sw4, matching the
-   // dgels usage in EW.C; the copies are setup-time only and tiny (125 x ncond).
+   // LAPACK solve is done in double regardless of float_sw4; the copies are
+   // setup-time only and tiny (125 x ncond).
    double* work = new double[lwork];
    double* ad = new double[ncond*125];
    double* bd = new double[ldb*nrhs];

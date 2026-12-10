@@ -1,4 +1,4 @@
-description = "EN-07: frequency-dependent Q, Q(f) = Q0 for f <= 0.8 transfreq and Q0 (f/transfreq)^gamma for f >= 1.25 transfreq (attenuation gamma=, transfreq=). gamma=0 is bit-for-bit the constant-Q fit; with gamma=0.3, transfreq=1 Hz over 0.1-10 Hz the Q of the fitted SLS model, evaluated from the weights SW4 prints, follows the power law with a C1 corner (minimax fit, measured max |Q/Q_target - 1| over Qs=50 and Qp=100: nmech=3 1.9%, nmech=4 1.1%, nmech=6 0.7%, against 4.9%, 7.4% and 1.8% for the NNLS collocation fit it replaced; constant Q with nmech=3: 5.0%), and the energy still decays; gamma must be >= 0 and transfreq > 0."
+description = "EN-07: frequency-dependent Q, Q(f) = Q0 for f <= 0.8 transfreq and Q0 (f/transfreq)^gamma for f >= 1.25 transfreq (attenuation gamma=, transfreq=). gamma=0 is bit-for-bit the default constant-Q model (one minimax fit serves every gamma); with gamma=0.3, transfreq=1 Hz over 0.1-10 Hz the Q of the fitted SLS model, evaluated from the weights SW4 prints, follows the power law with a C1 corner (minimax fit, measured max |Q/Q_target - 1| over Qs=50 and Qp=100: nmech=3 1.9%, nmech=4 1.1%, nmech=6 0.7%, against 4.9%, 7.4% and 1.8% for the NNLS collocation fit used before; constant Q with nmech=3: 3.0%, against 5.0% for the least-squares collocation fit used before), and the energy still decays; gamma must be >= 0 and transfreq > 0."
 labels = ["energy", "atten"]
 input = "atten-bandwidth.in"
 ranks = 4
@@ -53,7 +53,7 @@ file = "energy.log"
 name = "constant-q-fit"
 kind = "q_fit"
 runs = ["default"]
-tol = 0.06
+tol = 0.035
 
 [[check]]
 name = "power-law-fit"

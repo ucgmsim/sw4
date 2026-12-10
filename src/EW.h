@@ -41,6 +41,7 @@
 #include <list>
 #include <array>
 #include <map>
+#include <set>
 #include <memory>
 
 #include "sw4.h"
@@ -446,15 +447,14 @@ void set_anisotropic_materials();
 void setup_attenuation_relaxation(float_sw4 minvsoh );
 void setup_viscoelastic();
 float_sw4 attenuation_q(float_sw4 q0, float_sw4 omega) const;
-int fit_sls_weights(float_sw4 q0, const vector<float_sw4>& omc, double* weights) const;
 double velo_modulus_magnitude(const double* weights) const;
 void place_attenuation_frequencies();
 int fit_qf_weights(float_sw4 q0, const double* lower, double* weights) const;
+int qf_node_weights(long k, double* y) const;
 void build_qf_weight_cache();
 int fit_viscoelastic_weights(float_sw4 qs, float_sw4 qp, double kappa_over_mu, bool unrelaxed,
-                             const vector<float_sw4>& omc, double* beta, double* gamma,
-                             bool* stability_limited = NULL) const;
-void report_attenuation_fit(const vector<float_sw4>& omc);
+                             double* beta, double* gamma, bool* stability_limited = NULL) const;
+void report_attenuation_fit();
 void setup_viscoelastic_tw();
 void reverse_setup_viscoelastic();
 void *use_twilight_forcing() { return m_twilight_forcing;};
@@ -1658,11 +1658,16 @@ float_sw4 m_att_bandwidth;
 // frequency-dependent Q (attenuation gamma=, transfreq=): Q(f) = Q0 for f <= transfreq,
 // Q0*(f/transfreq)^gamma above it. gamma=0 (default) is constant Q.
 float_sw4 m_att_q_gamma, m_att_q_transfreq;
-// gamma > 0: the minimax fit of the SLS weights (AttenuationMinimax) on the
-// angular frequencies m_att_fit_om, and its weights for each distinct Q value
-// of this rank (m_att_cache_q sorted, m_att_cache_w n weights per value)
+// the minimax fit (every gamma) of the SLS weights (AttenuationMinimax) on the
+// angular frequencies m_att_fit_om
 std::shared_ptr<AttenuationMinimax> m_att_minimax;
-vector<double> m_att_fit_om, m_att_cache_q, m_att_cache_w;
+vector<double> m_att_fit_om;
+// exact fits at the nodes Q_k = 1.01^k (times Q_k) that fit_qf_weights
+// interpolates: m_att_node_k sorted, n values per node in m_att_node_w, and
+// nodes fitted later on demand in m_att_node_extra
+vector<long> m_att_node_k;
+vector<double> m_att_node_w;
+mutable std::map<long, vector<double>> m_att_node_extra;
 // Qp weights refitted for energy stability, by (qs, qp, kappa/mu, unrelaxed)
 mutable std::map<std::array<double, 4>, vector<double>> m_att_stable_cache;
 float_sw4 m_qmultiplier;
