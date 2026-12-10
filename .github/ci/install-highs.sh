@@ -10,6 +10,7 @@
 # CMAKE_PREFIX_PATH (for CMake) and HIGHSROOT (for the Makefile) to later steps.
 set -eu -o pipefail
 
+# Keep in step with the Spack recipe, spack-env/repo/spack_repo/sw4_ucgmsim/packages/highs/package.py
 version=${HIGHS_VERSION:-1.16.1}
 prefix=${1:-$HOME/.local/highs}
 

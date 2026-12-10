@@ -22,6 +22,7 @@ class Highs(CMakePackage):
 
     license("MIT")
 
+    # keep in step with .github/ci/install-highs.sh (the CI build)
     version("1.16.1", sha256="91c2c1ff3e062590f37fbc3e8f37d4107bae6e663fab63e1093bb3d209266a3b")
 
     variant("shared", default=True, description="Build shared libraries")

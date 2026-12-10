@@ -53,10 +53,7 @@ jobs:
             libopenblas-dev liblapack-dev
 
       - name: Cache HiGHS
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/highs
-          key: highs-${{ runner.os }}-${{ hashFiles('.github/ci/install-highs.sh') }}
+        uses: ./.github/actions/highs-cache
 
       - name: Install HiGHS
         run: .github/ci/install-highs.sh

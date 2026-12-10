@@ -174,7 +174,7 @@ find_package(LAPACK REQUIRED)
 find_package(OpenMP REQUIRED)
 
 # HiGHS (MIT licence) solves the small linear programs of the minimax Q(f)
-# attenuation fit (attenuation gamma > 0). Point CMake at an install with
+# attenuation fit (every attenuation model). Point CMake at an install with
 # -Dhighs_DIR=<prefix>/lib/cmake/highs or CMAKE_PREFIX_PATH=<prefix>; CI builds
 # one with .github/ci/install-highs.sh.
 find_package(highs CONFIG REQUIRED)

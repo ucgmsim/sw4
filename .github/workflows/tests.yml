@@ -65,10 +65,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Cache HiGHS
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/highs
-          key: highs-${{ runner.os }}-${{ hashFiles('.github/ci/install-highs.sh') }}
+        uses: ./.github/actions/highs-cache
 
       - name: Install compiler and libraries
         run: |
@@ -190,10 +187,9 @@ jobs:
 
       - name: Cache HiGHS
         if: steps.access.outputs.ok == 'true'
-        uses: actions/cache@v4
+        uses: ./sw4/.github/actions/highs-cache
         with:
-          path: ~/.local/highs
-          key: highs-${{ runner.os }}-${{ hashFiles('sw4/.github/ci/install-highs.sh') }}
+          script: sw4/.github/ci/install-highs.sh
 
       - name: Install compiler and libraries
         if: steps.access.outputs.ok == 'true'
