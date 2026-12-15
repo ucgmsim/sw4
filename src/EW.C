@@ -42,6 +42,7 @@
 #include <cstring>
 
 #include <algorithm>
+#include <limits>
 #include <set>
 #ifdef _OPENMP
 #include <omp.h>
@@ -9367,6 +9368,27 @@ static const char *att_fit_reason(int info) {
   }
 }
 
+// The quantity that fails energy-stability condition why (1-4, see
+// setup_viscoelastic), and what it fails by.
+static const char *att_unstable_quantity(int why, const char **failure) {
+  switch (why) {
+  case 1:
+    *failure = " < 0";
+    return "the shear modulus mu_nu";
+  case 2:
+    *failure = " < 0";
+    return "the bulk modulus 3*lambda_nu + 2*mu_nu";
+  case 3:
+    *failure = " <= 0";
+    return "the relaxed shear modulus mu_0 - sum mu_nu";
+  default:
+    *failure = " <= 0: the requested Qp is too low relative to Qs for this "
+               "cp/cs; raise Qp (or lower Qs)";
+    return "the relaxed bulk modulus 3*(lambda_0 - sum lambda_nu) + "
+           "2*(mu_0 - sum mu_nu)";
+  }
+}
+
 //-----------------------------------------------------------------------
 vector<double> EW::att_target(double q0) const {
   // the target Q(f) of a material with quality factor q0 on the fit grid
@@ -9704,6 +9726,43 @@ void EW::setup_viscoelastic() {
     report_attenuation_fit();
   // grid points whose Qp fit energy stability limits
   long nlimited = 0;
+  // Energy stability (Petersson and Sjogreen, 2012, Theorems 1 and 2 with
+  // Remark 2) of the moduli stored at a point, which are float_sw4:
+  // 1. mu_nu >= 0 and 2. 3*lambda_nu + 2*mu_nu >= 0 for every mechanism,
+  // 3. mu_0 - sum mu_nu > 0 and
+  // 4. 3*(lambda_0 - sum lambda_nu) + 2*(mu_0 - sum mu_nu) > 0.
+  // fit_viscoelastic_weights bounds the weights for 1 and 2 (in double) and
+  // makes sum beta < 1, sum gamma < 1, but the latter gives only a positive
+  // relaxed P modulus, not 4. Returns the first condition that fails (0 if
+  // none), with the mechanism (-1 for 3 and 4) and the offending value.
+  //
+  // 1 is exact: the weights are >= 0 and rounding keeps the sign. A
+  // mechanism on the bound of 2 has only a 1e-6 relative margin, and
+  // 3*lambda_nu + 2*mu_nu is a difference of terms of size about
+  // 3|lambda_nu| + 2 mu_nu, each rounded to float_sw4 a few times (kappa/mu,
+  // mu_0, kappa_0, the products, lambda_nu), so 2 allows 8 eps of that size:
+  // negligible in double, just enough in float. 3 and 4 are strict.
+  auto unstable = [&](int g, int i, int j, int k, int &bad_nu, double &bad) {
+    const double tol = 8 * std::numeric_limits<float_sw4>::epsilon();
+    double mu_r = mMu[g](i, j, k), lambda_r = mLambda[g](i, j, k);
+    for (int nu = 0; nu < n; nu++) {
+      double mu_nu = mMuVE[g][nu](i, j, k);
+      double lambda_nu = mLambdaVE[g][nu](i, j, k);
+      bad_nu = nu;
+      bad = mu_nu;
+      if (!(mu_nu >= 0)) return 1;
+      bad = 3 * lambda_nu + 2 * mu_nu;
+      if (!(bad >= -tol * (3 * std::fabs(lambda_nu) + 2 * mu_nu))) return 2;
+      mu_r -= mu_nu;
+      lambda_r -= lambda_nu;
+    }
+    bad_nu = -1;
+    bad = mu_r;
+    if (!(mu_r > 0)) return 3;
+    bad = 3 * lambda_r + 2 * mu_r;
+    if (!(bad > 0)) return 4;
+    return 0;
+  };
 #pragma omp parallel reduction(+ : nlimited)
   {
     vector<double> beta(n), gamma(n);
@@ -9734,7 +9793,7 @@ void EW::setup_viscoelastic() {
             // with gamma > 0 the phase velocity is exact for Q(phasefreq),
             // not for Q0. Should also divide by cos^2(delta/2), where delta
             // is the loss-angle, but this makes minimal difference for Q>25.
-            // fit_viscoelastic_weights makes 3*lambda_nu + 2*mu_nu >= 0.
+            // Energy stability of the result is checked below (unstable).
             float_sw4 mu_0 = mu / velo_modulus_magnitude(beta.data());
             float_sw4 kappa_0 = kappa / velo_modulus_magnitude(gamma.data());
             for (int nu = 0; nu < n; nu++) {
@@ -9744,6 +9803,25 @@ void EW::setup_viscoelastic() {
             }
             mMu[g](i, j, k) = mu_0;
             mLambda[g](i, j, k) = kappa_0 - 2 * mu_0;
+            int bad_nu = -1;
+            double bad = 0;
+            int why = unstable(g, i, j, k, bad_nu, bad);
+            if (why != 0) {
+              const char *failure = "";
+              const char *quantity = att_unstable_quantity(why, &failure);
+              char mech[32] = "";
+              if (bad_nu >= 0)
+                snprintf(mech, sizeof(mech), " of mechanism %i", bad_nu);
+              printf("setup_viscoelastic:: the attenuation model (gamma=%g, "
+                     "transfreq=%e [Hz]) is not energy stable for qs=%e, "
+                     "qp=%e, cp/cs=%g at g=%i, i=%i, j=%i, k=%i on processor "
+                     "%i: %s%s = %e%s\n",
+                     m_att_q_gamma, m_att_q_transfreq, qs, qp,
+                     sqrt(kappa / mu), g, i, j, k, m_myRank, quantity, mech,
+                     bad, failure);
+              fflush(stdout);
+              MPI_Abort(MPI_COMM_WORLD, 1);
+            }
           }
   }
   long nglob = 0;

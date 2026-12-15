@@ -2223,7 +2223,13 @@ $Q_P=2Q_S$; the fitted $Q_P$ is then smaller than requested, and \emph{SW4} prin
 the number of grid points affected. Models without bulk attenuation, $Q_P=\frac34(V_P/V_S)^2Q_S$
 exactly (e.g.\ LOH.3), sit on the bound: their $Q_P$ fit must follow the $Q_S$ weights mechanism by
 mechanism, so it is somewhat less accurate than the $Q_S$ fit (4.3\% against 2.9\% for LOH.3 with
-$n=3$), and \emph{SW4} warns.
+$n=3$), and \emph{SW4} warns. Energy stability also needs positive relaxed (zero-frequency) shear
+and bulk moduli, $\mu_0-\sum_\nu\mu_\nu>0$ and
+$3(\lambda_0-\sum_\nu\lambda_\nu)+2(\mu_0-\sum_\nu\mu_\nu)>0$~\cite{PetSjo-10b}. \emph{SW4} checks
+all four conditions on the moduli it stores at every grid point and stops with a message naming the
+failed condition, $Q_S$, $Q_P$, $V_P/V_S$ and the grid point. The bulk condition fails when $Q_P$
+is too low relative to $Q_S$ for the local $V_P/V_S$ (most easily for $V_P/V_S$ close to
+$\sqrt{4/3}$, e.g., $V_P/V_S=1.2$ with $Q_P=10$); raise $Q_P$ there.
 \emph{SW4} prints the relaxation frequencies and (with $\gamma>0$ or {\tt fileio verbose=1}) the
 fitted weights and the largest relative error of the fitted $Q(f)$ over $[f_{min},f_{max}]$ for the
 smallest $Q_S$ and $Q_P$ of the model. For constant $Q$ over two decades ($[0.05,5]$~Hz), the
