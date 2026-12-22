@@ -14,8 +14,8 @@ t = 5.0
 sg = "width=2400"
 rho = 2500.0
 vs = 2300.0
-# Curvilinear grids: h=100 above 3000 m, h=200 from there to 5000 m.
-topo = "topography input=sfile zmax=5000 order=3 file=layers.sfile\nrefinement zmax=3000"
+# Curvilinear grids: h=100 above 3000 m, h=200 from there to 5400 m (13 points; SW4 needs 12).
+topo = "topography input=sfile zmax=5400 order=3 file=layers.sfile\nrefinement zmax=3000"
 # Only the sfile's (flat) surface is used; the material is the block.
 layers = [{ bottom = 9800.0, vp = 4000.0, vs = 2300.0, rho = 2500.0, qp = 230.0, qs = 115.0 }]
 material = "block vp=4000 vs=2300 rho=2500"
