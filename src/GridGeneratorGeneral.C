@@ -2,6 +2,8 @@
 #include "EW.h"
 #include "GridGeneratorGeneral.h"
 
+#include <limits>
+
 //-----------------------------------------------------------------------
 GridGeneratorGeneral::GridGeneratorGeneral( float_sw4 topo_zmax, bool always_new, 
                                             int grid_interpolation_order, float_sw4 zetaBreak )
@@ -739,8 +741,12 @@ bool GridGeneratorGeneral::inverse_grid_mapping_new( EW* a_ew, float_sw4 x,
             }
          }
       }
-      // Allow coordinate a little bit above topography
-      if( ztop-1e-6*h <= z && z <= zbot+1e-6*h || ( g == a_ew->mNumberOfGrids-1 && (ztop-h*0.5 <= z && z <= zbot)))
+      // Allow coordinate a little bit above topography. Adjacent grids compute
+      // their shared interface with different round-off, so a point on it can
+      // miss both by a few ulp. That error scales with the depth, not with h:
+      // in float it is larger than 1e-6*h.
+      const double tol = 1e-6*h + 16*std::numeric_limits<float_sw4>::epsilon()*m_topo_zmax;
+      if( ztop-tol <= z && z <= zbot+tol || ( g == a_ew->mNumberOfGrids-1 && (ztop-h*0.5 <= z && z <= zbot)))
       {
             // Point is found on grid:
          s = (z-ztop)/(zbot-ztop)*(Nz-1)+1;
