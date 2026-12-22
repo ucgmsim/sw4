@@ -1,0 +1,51 @@
+description = "EQ-12: point sources exactly on the refinement interface between two curvilinear grids are found, and give the same seismograms as the same sources 5 cm below it. GridGeneratorGeneral::inverse_grid_mapping_new computes the bottom of the upper grid and the top of the lower grid separately; in float the two rounded a few 1e-4 m apart, more than the lookup's tolerance, so a source between them was in neither grid and SW4 aborted in Source::correct_Z_level ('the nearest grid point should only be interior to one proc, but counter = 0'). The topography is a flat sfile at sea level, which keeps the interface at exactly 3000 m, as under the sea in a campaign. The eight (x, y) are points where the float interfaces miss 3000 m on both sides for gcc at -O0, -O2, with FMA and with -ffast-math."
+labels = ["equivalence", "curvi", "mr", "source", "sfile"]
+input = "eq.in"
+generate = "eq"
+ranks = 4
+requires = ["hdf5", "proj"]
+
+[params]
+L = 12000.0
+Z = 9000.0
+h = 200.0
+az = 0.0
+t = 5.0
+sg = "width=2400"
+rho = 2500.0
+vs = 2300.0
+# Curvilinear grids: h=100 above 3000 m, h=200 from there to 5000 m.
+topo = "topography input=sfile zmax=5000 order=3 file=layers.sfile\nrefinement zmax=3000"
+# Only the sfile's (flat) surface is used; the material is the block.
+layers = [{ bottom = 9800.0, vp = 4000.0, vs = 2300.0, rho = 2500.0, qp = 230.0, qs = 115.0 }]
+material = "block vp=4000 vs=2300 rho=2500"
+station_mode = "xy"
+recvars = ""
+rec = ""
+mt = "m0=1e15 strike=30 dip=70 rake=45 t0=1.5 freq=3.3333333333 type=Gaussian"
+source = """
+source x=4863 y=4369 depth={{depth}} {{mt}}
+source x=5029 y=6406 depth={{depth}} {{mt}}
+source x=4033 y=3690 depth={{depth}} {{mt}}
+source x=4033 y=8152 depth={{depth}} {{mt}}
+source x=6191 y=6891 depth={{depth}} {{mt}}
+source x=6191 y=8152 depth={{depth}} {{mt}}
+source x=7353 y=6891 depth={{depth}} {{mt}}
+source x=7768 y=6406 depth={{depth}} {{mt}}
+"""
+
+[[run]]
+name = "on-interface"
+params = { depth = 3000.0 }
+
+[[run]]
+name = "below-interface"
+params = { depth = 3000.05 }
+
+[[check]]
+name = "agree"
+kind = "traces_agree"
+runs = ["on-interface", "below-interface"]
+normalize = "station"
+rtol = 5e-3
+description = "5 cm shifts the S wave by less than 1e-3 rad at the frequencies the source radiates; the rest of the tolerance is for float round-off."
