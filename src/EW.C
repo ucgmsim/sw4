@@ -1433,35 +1433,22 @@ int EW::computeNearestGridPoint2(int &a_i, int &a_j, int &a_k, int &a_g,
                               << a_z);
     success = interior_point_in_proc(a_i, a_j, a_g);
   } else {
-    // point is in a curvilinear grid
-    //
-    // foundglobal= Grid point found in at least one processor.
-    // success  = Grid point found in my processor (found locally).
-    //
-
-    int g = mNumberOfCartesianGrids;
-    //  int foundglobal=0;
-    success = 0;
+    // Curvilinear. The first grid containing the point is used. On a refinement
+    // interface two grids contain it, and the rank owning (i,j) can differ
+    // between them. So each rank also looks through its ghost points
+    // (interior=false) to agree on the grid; only the owner of (i,j) succeeds.
     float_sw4 q, r, s;
-    while (g < mNumberOfGrids && !success)
-    //      while( g < mNumberOfGrids && !foundglobal )
-    {
-      success = m_gridGenerator->inverse_grid_mapping(this, a_x, a_y, a_z, g, q,
-                                                      r, s);
-      if (success) {
+    for (int g = mNumberOfCartesianGrids; g < mNumberOfGrids; g++) {
+      if (m_gridGenerator->inverse_grid_mapping(this, a_x, a_y, a_z, g, q, r, s,
+                                                false)) {
         a_g = g;
-        //            a_i = static_cast<int>( round( q ) );
-        //            a_j = static_cast<int>( round( r ) );
         a_i = static_cast<int>(floor(q));
         a_j = static_cast<int>(floor(r));
         a_k = static_cast<int>(round(s));
+        success = interior_point_in_proc(a_i, a_j, a_g);
+        break;
       }
-
-      //         MPI_Allreduce(&success,&foundglobal,1,MPI_INT,MPI_MAX,m_cartesian_communicator);
-      g++;
     }
-    //      VERIFY2( foundglobal, "ERROR in EW:computeNearestGridPoint2, could
-    //      not find curvilinear grid point");
   }
   return success;
 }
